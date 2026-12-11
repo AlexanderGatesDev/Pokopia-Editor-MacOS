@@ -4,15 +4,15 @@
 
 Needs Qt's shader baker (qsb), which comes with PySide6-Addons. It lives in a separate, development-only venv
 (.tools-venv, not shipped):  py -3.14 -m venv .tools-venv  then  .tools-venv\\Scripts\\pip install PySide6-Addons==6.12.0
-Set QSB to use another qsb.exe. The .qsb files are committed, so building the exe does not need qsb.
+On macOS use qsb on PATH, or set QSB to its path. The .qsb files are committed, so building the app does not need qsb.
 With the Windows SDK's fxc.exe (found by itself, or FXC = its path) the Direct3D 11 bytecode is compiled here too and
 stored in the .qsb files, so the editor does not compile its shaders when the 3D view first opens (half a second).
 Each shader is compiled as '#version 440' + gui/shaders/common.glsl + its own source (where a line #include "x.glsl"
-brings in another file of gui/shaders), into SPIR-V, GLSL 330 and
-HLSL 5.0 (Direct3D 11, the default on Windows).
+brings in another file of gui/shaders), into SPIR-V, GLSL 330, HLSL 5.0 (Direct3D 11) and MSL 1.2 (Metal).
 """
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,7 +20,8 @@ import tempfile
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(HERE, 'gui', 'shaders')
 OUT = os.path.join(HERE, 'data', 'shaders')
-QSB = os.environ.get('QSB') or os.path.join(HERE, '.tools-venv', 'Lib', 'site-packages', 'PySide6', 'qsb.exe')
+QSB = os.environ.get('QSB') or (shutil.which('qsb') if sys.platform == 'darwin' else
+                                os.path.join(HERE, '.tools-venv', 'Lib', 'site-packages', 'PySide6', 'qsb.exe'))
 
 
 def find_fxc():
@@ -34,7 +35,7 @@ def find_fxc():
 
 
 def main():
-    if not os.path.isfile(QSB):
+    if not QSB or not os.path.isfile(QSB):
         print(f'qsb not found at {QSB}\n{__doc__}')
         return 2
     os.makedirs(OUT, exist_ok=True)
@@ -68,7 +69,7 @@ def main():
             with open(tmp_path, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(src)
             out = os.path.join(OUT, name + '.qsb')
-            r = subprocess.run([QSB, '--glsl', '330', '--hlsl', '50'] + (['-c'] if fxc else []) + ['-o', out, tmp_path],
+            r = subprocess.run([QSB, '--glsl', '330', '--hlsl', '50', '--msl', '12'] + (['-c'] if fxc else []) + ['-o', out, tmp_path],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env)
             if r.returncode:
                 bad += 1

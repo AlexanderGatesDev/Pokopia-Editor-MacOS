@@ -1,0 +1,4 @@
+# Qt 6.12's Python bindings require macOS 26, even though its Qt frameworks target 14.4.
+PySide6-Essentials==6.11.3
+Pillow
+PyInstaller>=6,<7

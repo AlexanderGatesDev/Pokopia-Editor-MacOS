@@ -6,7 +6,7 @@ files are only decoded for viewing/exporting.
 The photo layout, and the meaning of
 block id 349 (sea water), are own findings from a real save.
 """
-import array, datetime, glob, io, os, shutil, struct, subprocess, sys, unicodedata, zlib
+import array, datetime, glob, io, logging, os, shutil, struct, subprocess, sys, unicodedata, zlib
 import pokopia_save as ps
 
 try:
@@ -665,6 +665,9 @@ def find_saves(extra_roots=(), defaults=True):
     for root in _data_roots('Ryujinx') if defaults else ():
         for f in glob.glob(os.path.join(root, 'bis', 'user', 'save', '*', '[01]')):
             cands.append((f, 'Ryujinx', os.path.basename(os.path.dirname(f))))
+    if defaults and sys.platform == 'darwin':
+        for root in _data_roots('nxnative'):
+            cands.append((os.path.join(root, TITLE_ID, 'save'), 'NXNative', ''))
     for f, account in recompia_saves() if defaults else ():
         cands.append((f, 'Recompia', account[-8:]))
     for root in extra_roots:
@@ -699,7 +702,16 @@ EMULATORS =('eglantine', 'pokedinner', 'eden','yuzu', 'ryujinx', 'citron', 'suda
 
 
 def running_emulators():
-    """Names of Switch emulator processes that are running right now (Windows only)."""
+    """Names of running emulators, or None if the macOS process check could not run."""
+    if sys.platform == 'darwin':
+        try:
+            result = subprocess.run(['/bin/ps', '-x', '-o', 'comm='], capture_output=True, text=True,
+                                    errors='replace', timeout=8, check=True)
+        except (OSError, subprocess.SubprocessError) as ex:
+            logging.getLogger(__name__).warning('Cannot check for running emulators: %s', ex)
+            return None
+        names = {os.path.basename(line.strip()).lower() for line in result.stdout.splitlines()}
+        return sorted(name for name in names if name.startswith(EMULATORS + ('nxnative',)))
     if sys.platform != 'win32':
         return []
     try:

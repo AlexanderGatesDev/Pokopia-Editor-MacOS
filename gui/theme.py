@@ -1,5 +1,5 @@
-"""Colours, fonts, the Qt style sheet and Fluent glyph icons."""
-import ctypes
+"""Colours, fonts, the Qt style sheet and native glyph icons."""
+import ctypes, sys
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPixmap, QGuiApplication
 
@@ -21,7 +21,7 @@ PALETTES = {
 NAME = 'dark'
 P = dict(PALETTES[NAME])
 
-UI_FONT = 'Segoe UI Variable Text'
+UI_FONT, UI_FALLBACK = 'Segoe UI Variable Text', 'Segoe UI'
 DISPLAY_FONT = 'Segoe UI Variable Display'
 ICON_FONT = 'Segoe Fluent Icons'
 EMOJI_FONT = 'Segoe UI Emoji'
@@ -37,8 +37,29 @@ G = dict(
     sort='', bulb='', more='', zoomin='', zoomout='', fit='', person='',
     clock='', play='', tag='', gift='', globe='', photo='', shield='',
     compare='', restore='', bell='', filter='', edit='', down='',
-    chevron='', back='', next='', emoji='', world='',
+    up='\ue70e', chevron='', back='', next='', emoji='', world='',
 )
+
+if sys.platform == 'darwin':
+    UI_FONT = DISPLAY_FONT = '.AppleSystemUIFont'
+    UI_FALLBACK = 'Helvetica Neue'
+    EMOJI_FONT = 'Apple Color Emoji'
+    # Qt's Cocoa theme resolves SF Symbols from the OS; no icon font needs to be shipped.
+    G = dict(
+        home='house', bag='bag', grid='square.grid.2x2', people='person.2', smile='face.smiling', brush='paintbrush',
+        map='map', camera='camera', history='clock.arrow.circlepath', settings='gearshape', open='folder',
+        save='square.and.arrow.down', saveas='square.and.arrow.down.on.square', undo='arrow.uturn.backward',
+        redo='arrow.uturn.forward', search='magnifyingglass', close='xmark', add='plus', remove='minus', delete='trash',
+        check='checkmark', lock='lock', unlock='lock.open', warn='exclamationmark.triangle', info='info.circle',
+        list='list.bullet', heart='heart', heartfill='heart.fill', sun='sun.max', moon='moon', refresh='arrow.clockwise',
+        export='square.and.arrow.up', folder='folder', star='star', pin='mappin', layers='square.3.layers.3d',
+        flag='flag', copy='doc.on.doc', swap='arrow.left.arrow.right', sort='arrow.up.arrow.down', bulb='lightbulb',
+        more='ellipsis', zoomin='plus.magnifyingglass', zoomout='minus.magnifyingglass', fit='arrow.up.left.and.arrow.down.right',
+        person='person', clock='clock', play='play', tag='tag', gift='gift', globe='globe', photo='photo', shield='shield',
+        compare='rectangle.split.2x1', restore='arrow.counterclockwise', bell='bell', filter='line.3.horizontal.decrease.circle',
+        edit='pencil', down='chevron.down', up='chevron.up', chevron='chevron.right', back='arrow.backward',
+        next='arrow.forward', emoji='face.smiling', world='globe',
+    )
 
 
 def set_theme(name):
@@ -89,8 +110,13 @@ def glyph_pixmap(glyph, size, color, dpr=None):
         pm = QPixmap(round(size * dpr), round(size * dpr))
         pm.setDevicePixelRatio(dpr)
         pm.fill(Qt.transparent)
-        fam = available_icon_font()
-        if fam:
+        if sys.platform == 'darwin':
+            p = QPainter(pm)
+            QIcon.fromTheme(glyph).paint(p, 0, 0, size, size)
+            p.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            p.fillRect(0, 0, size, size, QColor(color))
+            p.end()
+        elif fam := available_icon_font():
             p = QPainter(pm)
             p.setRenderHint(QPainter.TextAntialiasing)
             f = QFont(fam)
@@ -123,9 +149,9 @@ def arrow_files():
     d = os.path.join(tempfile.gettempdir(), 'pokopia_editor_ui')
     os.makedirs(d, exist_ok=True)
     out = {}
-    for name, glyph in (('down', '\ue70d'), ('up', '\ue70e')):
+    for name in ('down', 'up'):
         f = os.path.join(d, f'{name}_{NAME}.png')
-        pm = glyph_pixmap(glyph, 20, P['muted'], dpr=1.0)
+        pm = glyph_pixmap(G[name], 20, P['muted'], dpr=1.0)
         pm.save(f)
         out[name] = f.replace(os.sep, '/')
     return out
@@ -135,7 +161,7 @@ def stylesheet():
     p = P
     arrows = arrow_files()
     return f"""
-* {{ font-family: "{UI_FONT}", "Segoe UI"; font-size: 10pt; color: {p['text']}; outline: none; }}
+* {{ font-family: "{UI_FONT}", "{UI_FALLBACK}"; font-size: 10pt; color: {p['text']}; outline: none; }}
 QMainWindow, QDialog, #Root {{ background: {p['bg']}; }}
 QWidget#Page, QWidget#PageInner, QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QStackedWidget {{ background: transparent; }}
@@ -257,6 +283,8 @@ QSplitter::handle {{ background: transparent; }}
 
 
 def dark_titlebar(widget, dark):
+    if sys.platform != 'win32':
+        return
     try:
         hwnd = int(widget.winId())
         val = ctypes.c_int(1 if dark else 0)

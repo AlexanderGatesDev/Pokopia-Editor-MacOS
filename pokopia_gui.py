@@ -1,15 +1,15 @@
 """Pokopia Editor - the window.
 
-  pythonw pokopia_gui.py [SAVE_FOLDER] [--theme dark|light] [--screenshot DIR]
+  python pokopia_gui.py [SAVE_FOLDER] [--theme dark|light] [--screenshot DIR]
 
-The interface uses PySide6 (py -m pip install PySide6-Essentials pillow).
+The interface uses PySide6 and Pillow.
 """
 import os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-NEEDS = 'Pokopia Editor needs PySide6. Install it with\n\n    py -m pip install PySide6-Essentials pillow'
+NEEDS = f'Pokopia Editor needs PySide6. Install it with\n\n    "{sys.executable}" -m pip install PySide6-Essentials pillow'
 
 
 def main():

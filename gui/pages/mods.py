@@ -1,6 +1,5 @@
-import os
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+import os, sys
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QCompleter, QFileDialog, QInputDialog, QMessageBox, QVBoxLayout
 
 import pokopia_live as pl
@@ -63,8 +62,11 @@ class ModsPage(Page):
                                            'Keep Enable GDB Stub off'], 'small'))
             if m.get('controls'):
                 card.body.addWidget(self.controls_box(m['controls']))
-            if mod.any_label:
+            if mod.any_label and sys.platform == 'win32':
                 self.build_live(card, mod)
+            elif mod.any_label:
+                card.body.addWidget(W.label('Live Transform from the editor is Windows-only. '
+                                            'Use the in-game button combos instead.', 'small', wrap=True))
             card.mod = mod
             self.cards.append(card)
             lay.addWidget(card)
@@ -222,7 +224,7 @@ class ModsPage(Page):
     def open_load(self):
         d = self.load_dir()
         if d and os.path.isdir(d):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(d))
+            self.app.open_folder(d)
         else:
             self.app.toast('That folder does not exist yet. It is created when you install a mod.', 'info')
 

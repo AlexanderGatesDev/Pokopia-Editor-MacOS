@@ -109,7 +109,7 @@ class OverviewPage(Page):
         self.emu = W.Pill('')
         sf.body.addWidget(self.emu, 0, Qt.AlignLeft)
         sf.body.addLayout(W.hbox(W.button('Open a save…', T.G['open'], a.open_dialog),
-                                 W.button('Open Folder', T.G['folder'], self.open_folder),
+                                 W.button('Open Folder', T.G['folder'], self.app.open_save_folder),
                                  W.button('Reload from disk', T.G['refresh'], a.reload), None))
         sf.body.addWidget(W.label('USE THE SAVE FROM', 'caps'))
         srow = QHBoxLayout()
@@ -205,10 +205,6 @@ class OverviewPage(Page):
         self.start_note.setText(fm.elidedText(f'Next start: {f}', Qt.ElideMiddle, 520) if f else self.not_found(key))
         self.start_note.setToolTip(f or '')
 
-    def open_folder(self):
-        if self.app.save:
-            os.startfile(self.app.save.folder)
-
     def quick_action(self, key):
         c, a = self.c, self.app
         if not a.need():
@@ -261,7 +257,9 @@ class OverviewPage(Page):
         self.folder.setText(fm.elidedText(app.save.folder, Qt.ElideMiddle, 520))
         self.folder.setToolTip(app.save.folder)
         self.show_start()
-        if app.emus:
+        if app.emus is None:
+            self.emu.set('Emulator status unknown. Close it before overwriting the save.', 'pillwarn')
+        elif app.emus:
             self.emu.set(f'●  {", ".join(app.emus)} is running. Close it before overwriting the save.', 'pillwarn')
         else:
             self.emu.set('●  No emulator running. Safe to overwrite.', 'pillok')

@@ -1,4 +1,4 @@
-"""3D view of an island (Qt RHI: Direct3D 11 on Windows).
+"""3D view of an island (Qt RHI: Metal on macOS, Direct3D 11 on Windows).
 
 The island's blocks are meshed in a worker thread (gui/mesh3d.py), nearest chunks first, and drawn as instanced quads:
 every face record is one instance of six vertices, built on the GPU (gui/shaders, compiled to data/shaders/*.qsb by

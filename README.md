@@ -8,6 +8,7 @@
 
 [![Download](https://img.shields.io/github/v/release/cycalo/Pokopia-Editor?label=Download&style=for-the-badge&color=2ecc71)](https://github.com/cycalo/Pokopia-Editor/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+[![macOS](https://img.shields.io/badge/macOS-build%20from%20source-555555?style=for-the-badge&logo=apple&logoColor=white)](#build-for-macos)
 ![Pokopia](https://img.shields.io/badge/Pokopia-2.0.x-e74c3c?style=for-the-badge)
 
 <img src="docs/screenshots/island-3d-hero.png" width="49%" alt="The Island Map in 3D, with the game's own models">
@@ -19,17 +20,36 @@
 
 ## 🚀 Getting started
 
-1. **[Download `PokopiaEditor.exe`](https://github.com/cycalo/Pokopia-Editor/releases/latest)**. There's nothing to install.
+1. **Windows:** [Download `PokopiaEditor.exe`](https://github.com/cycalo/Pokopia-Editor/releases/latest). **Mac:** [Build the macOS app](#build-for-macos).
 2. **Close your emulator.**
-3. **Double-click the exe.** It finds your save on its own.
+3. **Double-click Pokopia Editor.** It looks for your save automatically.
 
 Supported emulators: **Eden · Yuzu · Suyu · Sudachi · Citron · Torzu · Ryujinx**.
+On macOS, the editor also finds **NXNative** saves in `~/Library/Application Support/nxnative/0400A3A01EE4C000/save`.
 If your save isn't found, click **Open → Browse for a folder**.
 [Recompia](https://github.com/Dittobyte/Recompia) saves are found automatically too; choose which one opens at start on the Overview page.
 
 > [!NOTE]
 > If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**.
 > The warning appears because the app is new and unsigned.
+
+### Build for macOS
+
+On macOS 15 or newer, run these commands from the repository folder with a native Python 3.13 installation:
+
+```bash
+python3 -m venv .build-venv
+.build-venv/bin/python -m pip install -r requirements-macos-build.txt
+.build-venv/bin/python -m PyInstaller --noconfirm PokopiaEditor.spec
+open "dist/Pokopia Editor.app"
+```
+
+You can move the whole **Pokopia Editor.app** into **Applications**. It includes Python, Qt, and the Metal shaders;
+no separate runtime is needed to use it. The build targets the architecture of the Python running it (arm64 on
+Apple Silicon with native Python). It is ad-hoc signed for local use, not Developer ID signed or notarized.
+
+Settings and built game models live in `~/Library/Application Support/Pokopia Editor/`, outside the app.
+Use **⌘** in place of **Ctrl** for editor shortcuts on the Mac.
 
 ---
 
@@ -115,7 +135,7 @@ Turn into any Pokémon in Pokopia. Use their abilities: flying Pokémon can fly,
 | **ZL** / **ZR** while swimming | Dive / rise again |
 
 - **Only for Pokopia 2.0.0** (update 655360).
-- **Transform** on the Mods page needs the emulator on the same PC. On a console, pick the Pokémon before installing.
+- **Transform** on the Mods page is Windows-only and needs the emulator on the same PC. On Mac or console, pick the Pokémon before installing or use the in-game button combos.
 - Tilt the left stick all the way to fly or swim fast. A Pokémon doesn't drown, and Dive works while you're transformed.
 - **Experimental forms**, below the Pokémon list, turn you into things like the Master Ball.
 
@@ -191,7 +211,8 @@ game files are only read), and again by itself after a game update.
   **Game files…** on the 3D view's card.
 
 The **Game models** switch turns them off (icons and boxes, as before). The models are kept in
-`%APPDATA%\Pokopia Editor\models` (`models_cache` when running from source). Which model goes
+`%APPDATA%\Pokopia Editor\models` on Windows or `~/Library/Application Support/Pokopia Editor/models` on Mac
+(`models_cache` when running from source). Which model goes
 with which item was worked out by comparing renders of every model with the item icons (`data/object_models.json`):
 the 55 most placed items were checked by eye, the rest are right about four times in five. Items without a model
 (grass, flowers, loose materials and some building parts) keep their icons and boxes.
@@ -203,7 +224,8 @@ the 55 most placed items were checked by eye, the rest are right about four time
 
 <br>
 
-Requires Python 3.
+On Mac, follow [Build for macOS](#build-for-macos) through the dependency installation, then run
+`.build-venv/bin/python pokopia_gui.py` instead of PyInstaller. On Windows, use Python 3:
 
 ```bash
 py -m pip install PySide6-Essentials pillow

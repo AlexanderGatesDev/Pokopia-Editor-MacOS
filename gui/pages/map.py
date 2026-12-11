@@ -5055,10 +5055,7 @@ class MapPage(Page):
 
     def blueprint_action(self, key):
         if key == 'folder':
-            f = pbp.folder()
-            os.makedirs(f, exist_ok=True)
-            if sys.platform == 'win32':
-                os.startfile(f)
+            self.app.open_folder(pbp.folder(), create=True)
             return
         if key == 'import':
             src, _ = QFileDialog.getOpenFileName(self, 'Import blueprint', os.path.expanduser('~'),

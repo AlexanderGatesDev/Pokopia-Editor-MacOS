@@ -7,13 +7,13 @@ The last result is remembered so the update button can appear before the request
 That memory must not skip the request: a check can record "latest is v1.1.0", and v1.2.1 can be published
 later the same day. Skipping for 24 hours after a check hid that release from anyone still on v1.2.0.
 """
-import json, re, time
+import json, re, sys, time
 from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from version import VERSION, VERSION_STR
 
-REPO = 'cycalo/Pokopia-Editor'
+REPO = 'AlexanderGatesDev/Pokopia-Editor-MacOS' if sys.platform == 'darwin' else 'cycalo/Pokopia-Editor'
 API = f'https://api.github.com/repos/{REPO}/releases/latest'
 RELEASES = f'https://github.com/{REPO}/releases/latest'
 

@@ -11,20 +11,14 @@ import pokopia_extras as px
 import pokopia_save as ps
 from gui import theme as T
 from gui import widgets as W
+from gui import packaged_data_dir
 from gui.assets import Assets, app_icon, set_app_id
-from gui.updates import UpdateChecker
+from gui.updates import RELEASES, UpdateChecker
 from version import VERSION_STR, WHATS_NEW, WHATS_NEW_PAGE
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if getattr(sys, 'frozen', False):  # the exe keeps its settings in %APPDATA%\Pokopia Editor
-    _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
-    _USER_DIR = os.path.join(_APPDATA, 'Pokopia Editor')
-    _OLD_DIR = os.path.join(_APPDATA, 'Pokopia Save Editor')  # name before 1.2
-    if not os.path.isdir(_USER_DIR) and os.path.isdir(_OLD_DIR):
-        try:
-            os.rename(_OLD_DIR, _USER_DIR)
-        except OSError:
-            _USER_DIR = _OLD_DIR
+if getattr(sys, 'frozen', False):
+    _USER_DIR = packaged_data_dir()
     os.makedirs(_USER_DIR, exist_ok=True)
     SETTINGS = os.path.join(_USER_DIR, 'settings.json')
 else:
@@ -66,7 +60,7 @@ class App(QMainWindow):
         self.settings = self.read_settings()
         T.set_theme(theme or self.settings.get('theme', 'dark'))
         self.save, self.album, self.album_thumbs, self.album_state = None, None, [], 'none'
-        self.map_cache, self.emus, self.adv_unlocked = {}, [], False
+        self.map_cache, self.emus, self.adv_unlocked = {}, None, False
         self.assets = Assets()
         self.bridge = Bridge()
         self.bridge.done.connect(self.on_result)
@@ -118,7 +112,7 @@ class App(QMainWindow):
                        'Click "Update available" at the bottom right to download it.', 'info')
 
     def open_update(self):
-        QDesktopServices.openUrl(QUrl(getattr(self, 'update_url', None) or 'https://github.com/cycalo/Pokopia-Editor/releases/latest'))
+        QDesktopServices.openUrl(QUrl(getattr(self, 'update_url', None) or RELEASES))
 
     def set_check_updates(self, on):
         self.settings['check_updates'] = bool(on)
@@ -372,7 +366,16 @@ class App(QMainWindow):
 
     def open_save_folder(self):
         if self.save:
-            os.startfile(self.save.folder)
+            self.open_folder(self.save.folder)
+
+    def open_folder(self, path, *, create=False):
+        if create:
+            try:
+                os.makedirs(path, exist_ok=True)
+            except OSError as ex:
+                return self.toast(f'Cannot create folder: {ex}', 'err')
+        if not os.path.isdir(path) or not QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path))):
+            self.toast(f'Cannot open folder: {path}', 'err')
 
     def shortcuts(self):
         for seq, fn in (('Ctrl+O', self.open_dialog), ('Ctrl+S', self.save_inplace), ('Ctrl+Shift+S', self.save_new),
@@ -469,11 +472,14 @@ class App(QMainWindow):
         else:
             self.st_state.setText(f'{n} unsaved edit{"s" if n != 1 else ""}' if edited else 'No unsaved changes')
             self.st_path.setText(self.save.folder)
-            self.st_path.setToolTip(f'{self.save.folder}\nClick to open it in Explorer')
+            self.st_path.setToolTip(f'{self.save.folder}\nClick to open the folder')
             pt = c.play_seconds
             self.side_name.setText(c.player_name or 'Player')
             self.side_info.setText(f'{ps.fmt_playtime(pt) if pt is not None else "?"} played\n{len(c.villagers())} residents')
-        if self.emus:
+        if self.emus is None:
+            self.st_emu.set('Emulator status unknown', 'pillwarn')
+            self.st_emu.setToolTip('Close the emulator before overwriting the save.')
+        elif self.emus:
             self.st_emu.set('●  ' + ', '.join(self.emus) + ' running', 'pillwarn')
             self.st_emu.setToolTip('Close the emulator before overwriting the save.')
         else:
@@ -666,16 +672,21 @@ class App(QMainWindow):
             return QMessageBox.critical(self, 'Not written', str(ex))
         self.toast(f'Written and verified: {t}\nCopy its contents over the live save when the emulator is closed.')
 
+    def confirm_emulator_closed(self):
+        self.emus = px.running_emulators()
+        if self.emus == []:
+            return True
+        status = f'{", ".join(self.emus)} is running.' if self.emus else 'Could not check whether the emulator is running.'
+        return QMessageBox.warning(
+            self, 'Check emulator', f'{status}\n\nClose the game first or its next save may overwrite your changes.'
+            '\n\nContinue anyway?', QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
     def save_inplace(self):
         if not self.need():
             return
         if not self.save.edited:
             return self.toast('Nothing to save.', 'info')
-        self.emus = px.running_emulators()
-        if self.emus and QMessageBox.warning(
-                self, 'Emulator running', f'{", ".join(self.emus)} is running.\n\nIf the game is open it will overwrite '
-                'this file the next time it saves, and may not notice the change at all. Close it first.\n\nWrite anyway?',
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+        if not self.confirm_emulator_closed():
             return
         if not self.review('Back up and overwrite'):
             return

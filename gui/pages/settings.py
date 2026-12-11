@@ -1,6 +1,4 @@
 """Settings: everything about the editor itself (not the save) in one place."""
-import os
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QVBoxLayout
 
@@ -83,9 +81,7 @@ class SettingsPage(Page):
 
 
     def open_backups(self):
-        d = ps.default_backup_root()
-        os.makedirs(d, exist_ok=True)
-        os.startfile(d)
+        self.app.open_folder(ps.default_backup_root(), create=True)
 
     def reset_tips(self):
         for k in ('hint_3d_seen', 'tour3d_offered'):

@@ -1,4 +1,3 @@
-import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QHBoxLayout, QHeaderView, QMessageBox, QTextBrowser, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QSplitter)
@@ -140,17 +139,14 @@ class BackupsPage(Page):
     def open_folder(self):
         it = self.tv.currentItem()
         p = self.rows[self.tv.indexOfTopLevelItem(it)]['path'] if it else ps.default_backup_root()
-        if os.path.isdir(p):
-            os.startfile(p)
+        self.app.open_folder(p, create=it is None)
 
     def restore(self):
         e = self.chosen()
         app = self.app
         if not e or not app.need():
             return
-        if app.emus and QMessageBox.warning(
-                self, 'Emulator running', f'{", ".join(app.emus)} is running.\n\nRestoring while the game is open can be '
-                'undone by the game\'s next save. Restore anyway?', QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+        if not app.confirm_emulator_closed():
             return
         msg = (f'Replace the whole save folder\n{app.save.folder}\n\nwith backup "{e["name"]}" ({e["when"]:%d %b %Y %H:%M})?'
                + ('\n\nUnsaved edits in the editor are discarded.' if app.save.edited else ''))

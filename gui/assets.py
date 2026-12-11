@@ -21,6 +21,8 @@ APP_PNG = os.path.join(HERE, 'data', 'app.png')
 
 def set_app_id():
     """Own taskbar identity, so Windows shows the app icon instead of Python's."""
+    if sys.platform != 'win32':
+        return
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Pokopia.SaveEditor.2')
     except Exception:

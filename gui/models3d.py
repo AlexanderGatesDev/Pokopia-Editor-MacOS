@@ -14,6 +14,8 @@ import sys
 import threading
 import zlib
 
+from gui import packaged_data_dir
+
 HERE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, 'data')
 VERTEX = 28                  # position 3f, normal 3 x u8 + paint parts, uv 2f, texture layer u16 + paint mask u16
@@ -27,12 +29,11 @@ FILES = ('models.bin', 'textures.bin', 'models.json')
 
 
 def models_dir():
-    """Where the built models live: %APPDATA%\\Pokopia Editor\\models for the exe (its own folder is temporary),
-    models_cache next to the source otherwise. POKOPIA_MODELS overrides it (tests)."""
+    """Keep models alongside packaged settings, or in models_cache in a source checkout."""
     if os.environ.get('POKOPIA_MODELS'):
         return os.environ['POKOPIA_MODELS']
     if getattr(sys, 'frozen', False):
-        return os.path.join(os.environ.get('APPDATA') or os.path.expanduser('~'), 'Pokopia Editor', 'models')
+        return os.path.join(packaged_data_dir(), 'models')
     return os.path.join(HERE, 'models_cache')
 
 

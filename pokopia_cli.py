@@ -234,6 +234,8 @@ def cmd_edit(a):
         sys.exit('Give --out NEWFOLDER or --in-place')
     if a.in_place:
         emus = px.running_emulators()
+        if emus is None and not a.force:
+            sys.exit('Could not check whether the emulator is running. Close it first, then add --force.')
         if emus and not a.force:
             sys.exit(f'Emulator is running ({", ".join(emus)}). Close it first, or add --force.')
     for line in ps.describe_changes(before, s.common):
