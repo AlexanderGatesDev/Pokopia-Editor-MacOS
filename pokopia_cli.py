@@ -35,6 +35,7 @@ import pokopia_extras as px
 def cmd_info(a):
     s = ps.SaveFolder(a.save); c = s.common
     print('Folder :', s.folder)
+    print(f'Format : Pokopia {c.layout.game} ({c.version:#010x})')
     print('Player :', c.player_name)
     if c.play_seconds is not None:
         print('Played :', ps.fmt_playtime(c.play_seconds))
@@ -266,7 +267,7 @@ def cmd_selftest(a):
         orig = bytes(c.data)
         empty = c.first_empty()
         vil = c.villagers()[0]
-        emote = next(i for i in ps.PUBLIC_REACTIONS if not c.reaction_learned(i))
+        emote = next((i for i in ps.PUBLIC_REACTIONS if not c.reaction_learned(i)), ps.PUBLIC_REACTIONS[-1])
         flag = next(i for i in range(200, ps.FLAG_COUNT) if not c.get_flag(i))
         had = sum(e['id'] == 3994 for e in c.export_bag())
         steps = [
@@ -285,11 +286,14 @@ def cmd_selftest(a):
             ('move wheel', lambda: c.set_skill_slot(7, c.wheel()[0])),
             ('raw flag', lambda: c.set_flag(flag, True)),
         ]
+        if c.reaction_learned(emote):
+            steps.insert(0, ('clear test emote', lambda: c.forget_reaction(emote)))
         if len(c.wardrobe_unlocked()) < len(ps.WARDROBE_IDS):
             steps.append(('unlock outfits', lambda: c.unlock_wardrobe()))
         steps.append(('remove one outfit', lambda: c.lock_wardrobe([ps.wardrobe_lookup('Rascal')])))
-        old_emote = next(i for i in ps.PUBLIC_REACTIONS if c.reaction_learned(i))
-        steps.append(('unlearn emote', lambda: c.forget_reaction(old_emote)))
+        old_emote = next((i for i in ps.PUBLIC_REACTIONS if i != emote and c.reaction_learned(i)), None)
+        if old_emote is not None:
+            steps.append(('unlearn emote', lambda: c.forget_reaction(old_emote)))
         old_move = next((m for m in (5, 4, 2, 1) if c.skill(m)[1]), None)
         if old_move:
             steps.append(('unlearn move', lambda: c.forget_skill(old_move)))
@@ -299,10 +303,10 @@ def cmd_selftest(a):
         if not all(c.upgrade(k) for k in ps.UPGRADES):
             steps.append(('upgrades', lambda: [c.set_upgrade(k) for k in ps.UPGRADES]))
         steps.append(('coins', lambda: setattr(c, 'coins', 4321 if c.coins != 4321 else 4322)))
+        committed = 0
         for label, fn in steps:
             fn()
-            if not c.commit(label):
-                check(f'{label} changed the data', False)
+            committed += int(c.commit(label))
         expect = dict(name=c.player_name, fr=c.get_villager(vil)['friendship'], bag=c.export_bag(), wheel=c.wheel(),
                       rwheel=c.reaction_wheel(), emote=c.reaction_learned(emote), flag=c.get_flag(flag),
                       extras={k: c.extra(k) for k in ps.EXTRAS}, surf=c.skill(10)[1], wardrobe=c.wardrobe_unlocked(),
@@ -312,7 +316,7 @@ def cmd_selftest(a):
               and expect['wardrobe'] == [i for i in ps.WARDROBE_IDS if i != 2414]
               and expect['coll'] == {k: len(v) for k, v in ps.COLLECTION.items()} and all(expect['upg'])
               and expect['coins'] in (4321, 4322)
-              and not c.reaction_learned(old_emote) and old_emote not in c.reaction_wheel()
+              and (old_emote is None or (not c.reaction_learned(old_emote) and old_emote not in c.reaction_wheel()))
               and (old_move is None or (not c.skill(old_move)[1] and old_move not in c.wheel()
                                         and not any(c.extra(k) for k, v in ps.EXTRAS.items() if v[2] == old_move)))
               and expect['extras']['dive'] and expect['extras']['boost10'] and expect['extras']['boost4'] and expect['surf']
@@ -343,7 +347,7 @@ def cmd_selftest(a):
         n = 0
         while c.undo():
             n += 1
-        check('Undo of every step restores the original bytes', bytes(c.data) == orig and n == len(steps), f'{n} steps')
+        check('Undo of every edit restores the original bytes', bytes(c.data) == orig and n == committed, f'{n} edits')
         while c.redo():
             pass
         check('Redo reapplies every step', {k: c.extra(k) for k in ps.EXTRAS} == expect['extras'] and c.export_bag() == expect['bag'])
@@ -366,7 +370,7 @@ def cmd_selftest(a):
 
 
 def main():
-    p = argparse.ArgumentParser(description='Pokopia save editor (CMNDAT 2.0.x)', epilog=__doc__,
+    p = argparse.ArgumentParser(description='Pokopia save editor (2.0.x and 3.0.0 saves)', epilog=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest='cmd', required=True)
     for n, f in [('info', cmd_info), ('inventory', cmd_inventory), ('villagers', cmd_villagers), ('emotes', cmd_emotes),

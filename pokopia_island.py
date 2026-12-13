@@ -1,6 +1,6 @@
 """Editable islands (G00/STGDAT##.BIN): terrain blocks, placed objects, habitats and the separate areas in each file.
 
-Island file layout (decompressed, own findings from real saves, 2026-11-18):
+Island file layout (decompressed; addresses below are for 2.0.x, see pokopia_extras.STAGE_FORMATS for 3.0.0):
 - 0x58571B  64 x 64 u16 chunk map (chunk index = cz * 64 + cx -> storage slot, 0xFFFF = no chunk). Chunk = 32 x 32 columns.
 - 0x58771F  i32 count of placed-object records in use (record 0 is an empty dummy).
 - 0x587723  placed-object pool, 0xC8000 x 16 bytes: u32 link, u32 location, u32 state, u32 extra.
@@ -39,18 +39,18 @@ import pokopia_save as ps
 HERE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'data')
 
-VERSION = 0x0300018B
-HEADER = 0x124
-DATA_SIZE = 0x83FFDB8
-CHUNK_MAP = 0x58571B
-PART_COUNT = 0x58771F
-PART_POOL = 0x587723
-PART_CAP = 0xC8000
-POINTS = 0x1207723
-HABITATS = 0x4C0640
+VERSION = px.STAGE_VERSION
+HEADER = px.STAGE_HEADER
+DATA_SIZE = px.STAGE_SIZE
+CHUNK_MAP = px.STAGE_FORMATS[VERSION].chunk_map
+PART_COUNT = px.STAGE_FORMATS[VERSION].part_count
+PART_POOL = px.STAGE_FORMATS[VERSION].part_pool
+PART_CAP = px.STAGE_PART_CAPACITY
+POINTS = px.STAGE_FORMATS[VERSION].points
+HABITATS = px.STAGE_FORMATS[VERSION].habitats
 HABITAT_SIZE = 26
 HABITAT_CAP = 924
-GRID = 0x23FFEDC
+GRID = px.StageMap.GRID
 CHUNK_BYTES = 0x20000 * 3
 PLANE = 1024 * 3
 ZERO_PLANE = bytes(PLANE)
@@ -341,24 +341,7 @@ PC_ITEMS = ('Pokémon Center counter', 'healing machine', 'Pokémon Center count
 
 def decode(blob):
     """The raw island data of an island file (STGDAT): checks the header, unpacks the zlib stream."""
-    o = blob
-    if len(o) < HEADER:
-        raise ps.FormatError('Island file too small')
-    magic, ver = struct.unpack_from('<II', o, 0)
-    if magic != ps.MAGIC:
-        raise ps.FormatError(f'Bad magic {magic:#x}')
-    if ver != VERSION:
-        raise ps.FormatError(f'Unsupported island version {ver:#010x}')
-    length = struct.unpack_from('<I', o, 0x10)[0]
-    if not (HEADER < length <= len(o)):
-        raise ps.FormatError('Compressed length field is invalid')
-    try:
-        raw = zlib.decompress(o[HEADER:length])
-    except zlib.error as e:
-        raise ps.FormatError(f'zlib error: {e}')
-    if len(raw) != DATA_SIZE:
-        raise ps.FormatError(f'Island size {len(raw)} != expected {DATA_SIZE}')
-    return raw
+    return px.decode_stage(blob)[1]
 
 
 class Island:
@@ -367,7 +350,9 @@ class Island:
         self.name = ps.name_of(ps.AREA_NAMES, area, 'Area')
         with open(path, 'rb') as f:
             self.original = f.read()
-        self.d = bytearray(decode(self.original))
+        self.layout, raw = px.decode_stage(self.original)
+        self.d = bytearray(raw)
+        del raw
         self._undo, self._redo, self._op = [], [], []
         self._dirty_cols, self._objs_dirty = set(), False
         self._hab_dirty = self._relearn = False
@@ -382,7 +367,7 @@ class Island:
 
     # ------------------------------------------------------------------ structure
     def _read_chunks(self):
-        self.cmap = list(struct.unpack_from('<4096H', self.d, CHUNK_MAP))
+        self.cmap = list(struct.unpack_from('<4096H', self.d, self.layout.chunk_map))
         alloc = [(i, s) for i, s in enumerate(self.cmap) if s != 0xFFFF]
         if not alloc:
             raise ps.FormatError('Island has no terrain')
@@ -420,7 +405,7 @@ class Island:
 
     # ------------------------------------------------------------------ objects
     def count(self):
-        return struct.unpack_from('<i', self.d, PART_COUNT)[0]
+        return struct.unpack_from('<i', self.d, self.layout.part_count)[0]
 
     def _read_objects(self):
         d = self.d
@@ -429,12 +414,13 @@ class Island:
             n = 0
         objs = []
         unpack = struct.unpack_from
+        pool, points = self.layout.part_pool, self.layout.points
         for i in range(1, n):
-            link, loc, st, ex = unpack('<IIII', d, PART_POOL + i * 16)
+            link, loc, st, ex = unpack('<IIII', d, pool + i * 16)
             h = (st >> 4) & 0xFFFFF
             if h >= n:
                 continue        # the game skips these (holes, leftovers)
-            pt = unpack('<I', d, POINTS + h * 4)[0]
+            pt = unpack('<I', d, points + h * 4)[0]
             if pt >> 12 != i:
                 continue
             var = loc & 0xFFF
@@ -719,7 +705,7 @@ class Island:
     def _read_habitats(self):
         d, out = self.d, []
         for row in range(HABITAT_CAP):
-            o = HABITATS + row * HABITAT_SIZE
+            o = self.layout.habitats + row * HABITAT_SIZE
             v = struct.unpack_from('<9h', d, o)
             t = struct.unpack_from('<I', d, o + 18)[0]
             if not t:
@@ -790,15 +776,15 @@ class Island:
         self.d[ofs:ofs + len(data)] = data
         if ofs >= GRID:
             self._mark_cell_ofs(ofs)
-        elif PART_COUNT <= ofs < POINTS + PART_CAP * 4:
+        elif self.layout.part_count <= ofs < self.layout.points + PART_CAP * 4:
             self._objs_dirty = True
 
     def _mark_range(self, ofs, n):
         """Something changed at [ofs, ofs + n): which columns, objects, habitats need reading again. A whole
         layer or more (a loaded layout) marks every column of the chunks it touches."""
-        if ofs < HABITATS + HABITAT_CAP * HABITAT_SIZE and ofs + n > HABITATS:
+        if ofs < self.layout.habitats + HABITAT_CAP * HABITAT_SIZE and ofs + n > self.layout.habitats:
             self._hab_dirty = True
-        if ofs < POINTS + PART_CAP * 4 and ofs + n > PART_COUNT:
+        if ofs < self.layout.points + PART_CAP * 4 and ofs + n > self.layout.part_count:
             self._objs_dirty = True
         if ofs + n <= GRID:
             return
@@ -908,8 +894,10 @@ class Island:
         """Replace everything on this island (ground, blocks, objects, habitats) with another copy of the same
         island: an island file from another save, a backup, or a saved layout. One undoable edit; commit it after.
         Returns how many bytes changed."""
-        raw = decode(blob)
-        a, b = CHUNK_MAP, CHUNK_MAP + 4096 * 2
+        layout, raw = px.decode_stage(blob)
+        if layout != self.layout:
+            raise EditError('That island layout is from a different save format.')
+        a, b = layout.chunk_map, layout.chunk_map + 4096 * 2
         if raw[a:b] != self.d[a:b]:
             raise EditError('That layout is from a different island: its shape does not match this one.')
         d, mv, n = self.d, memoryview(raw), 0
@@ -934,15 +922,14 @@ class Island:
             return self.original
         comp = zlib.compress(bytes(self.d), COMPRESS_LEVEL)
         length = HEADER + len(comp)
-        out = bytearray(max(length, len(self.original)))
-        out[:HEADER] = self.original[:HEADER]
+        out = bytearray(self.original)
         out[HEADER:length] = comp
         struct.pack_into('<I', out, 0x10, length)
         return bytes(out)
 
     def validate(self, blob):
-        length = struct.unpack_from('<I', blob, 0x10)[0]
-        if struct.unpack_from('<II', blob, 0) != (ps.MAGIC, VERSION) or zlib.decompress(blob[HEADER:length]) != self.d:
+        layout, raw = px.decode_stage(blob)
+        if layout != self.layout or raw != self.d:
             raise ps.FormatError(f'Re-encoded {self.name} failed validation, nothing written')
 
     def changed_on_disk(self):
@@ -1246,16 +1233,16 @@ class Island:
 
     # ------------------------------------------------------------------ object edits
     def _rec(self, i):
-        return struct.unpack_from('<IIII', self.d, PART_POOL + i * 16)
+        return struct.unpack_from('<IIII', self.d, self.layout.part_pool + i * 16)
 
     def _set_rec(self, i, rec):
-        self._put(PART_POOL + i * 16, struct.pack('<IIII', *rec))
+        self._put(self.layout.part_pool + i * 16, struct.pack('<IIII', *rec))
 
     def _point(self, h):
-        return struct.unpack_from('<I', self.d, POINTS + h * 4)[0]
+        return struct.unpack_from('<I', self.d, self.layout.points + h * 4)[0]
 
     def _set_point(self, h, v):
-        self._put(POINTS + h * 4, struct.pack('<I', v))
+        self._put(self.layout.points + h * 4, struct.pack('<I', v))
 
     def _relink(self, chunks):
         """Rewrite the per-chunk links (previous record in the same chunk) for the given chunks."""
@@ -1457,7 +1444,7 @@ class Island:
         loc = var | (x & 31) << 13 | y << 18 | (z & 31) << 25 | (d & 3) << 30
         self._set_rec(n, (FREE_LINK, loc, kind | h << 4 | flags << 24, extra))
         self._set_point(h, (n << 12) | ch)
-        self._put(PART_COUNT, struct.pack('<i', n + 1))
+        self._put(self.layout.part_count, struct.pack('<i', n + 1))
         self._normalize()
         self._write_cells(var, x, y, z, d, tpl if tpl is not None else self.templates.get(var))
         self._relink([ch])
@@ -1476,7 +1463,7 @@ class Island:
             # the last record: just shrink the count; the record keeps the freed handle past the end
             self._set_rec(i, (FREE_LINK, 0, handle << 4, 0))
             self._set_point(handle, (i << 12) | o.chunk)
-            self._put(PART_COUNT, struct.pack('<i', n - 1))
+            self._put(self.layout.part_count, struct.pack('<i', n - 1))
             self._normalize()
         else:
             j = self._find_parked(n, want_low=False)

@@ -1,23 +1,25 @@
-"""Pokopia save format core (CMNDAT.BIN, version 0x0200017D / game 2.0.x).
+"""Pokopia save format core (CMNDAT.BIN).
 
 Format notes (verified against a real save):
   * Every .BIN except S00/SYDAT.BIN is: header + zlib stream.
     - 0x00 u32 magic 0x31227687
-    - 0x04 u32 version (CMNDAT 2.0.x = 0x0200017D)
+    - 0x04 u32 version (see CMNDAT_FORMATS)
     - 0x08 u32 0x00040001
     - 0x10 u32 active length = header size + compressed size
       (bytes after that are leftover padding and are ignored by the game)
     - CMNDAT header size is 0x130. No extra checksum: integrity is the zlib
       Adler-32, which zlib recomputes on every write.
-  * Decompressed CMNDAT is exactly 0x470CED bytes.
+    * Each supported version has an exact decompressed size.
 
 Fields marked "own finding" below were located by comparing
 G00 with B00 in a real save and are only ever READ, except where noted "advanced".
 """
 import os, shutil, struct, sys, zlib, hashlib, datetime, json
+from dataclasses import dataclass
 
 MAGIC = 0x31227687
 VERSION = 0x0200017D
+VERSION_3 = 0x02000258
 HEADER_SIZE = 0x130
 DATA_SIZE = 0x470CED
 NAME_OFS, NAME_SIZE, NAME_COUNT = 0x46E0E5, 25, 9
@@ -522,6 +524,50 @@ class FormatError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class CommonLayout:
+    game: str
+    size: int
+    name: int = NAME_OFS
+    bag: int = INV_OFS
+    coins: int = COINS_OFS
+    playtime: int = PLAYTIME_OFS
+    flags: int = FLAGS_OFS
+    quests: int = QUEST_OFS
+    skills: int = ABIL_OFS
+    reaction_wheel: int = REACT_WHEEL_OFS
+    catalog: int = CATALOG_OFS
+    recipes: int = RECIPE_OFS
+    cooking: int = COOK_OFS
+    habitats: int = HABITAT_OFS
+    dex: int = DEX_OFS
+    records: int = RECORD_OFS
+    artifacts: int = ARTIFACT_OFS
+    photo_ops: int = PHOTOOP_OFS
+
+    @property
+    def skill_wheel(self):
+        return self.skills + SKILL_COUNT * SKILL_SIZE
+
+    @property
+    def reactions(self):
+        return self.skill_wheel + SKILL_WHEEL_COUNT
+
+    @property
+    def photo_styles(self):
+        return self.photo_ops + PHOTOOP_COUNT
+
+
+CMNDAT_FORMATS = {
+    VERSION: CommonLayout('2.0.x', DATA_SIZE),
+    VERSION_3: CommonLayout('3.0.0', 0x47BAA5, name=0x478A9A, bag=0x479AA2, coins=0x477A35,
+                            playtime=0x22A56C, flags=0x227DEA, quests=0x228E42, skills=0x40F911,
+                            reaction_wheel=0x40FC18, catalog=0x40D22B, recipes=0x406E9E,
+                            cooking=0x4091C6, habitats=0x430048, dex=0x431848, records=0x471A05,
+                            artifacts=0x471B31, photo_ops=0x4727A7),
+}
+
+
 class CommonSave:
     def __init__(self, path):
         self.path = path
@@ -533,8 +579,10 @@ class CommonSave:
         magic, ver, v8 = struct.unpack_from('<III', o, 0)
         if magic != MAGIC:
             raise FormatError(f'Bad magic {magic:#x}')
-        if ver != VERSION:
-            raise FormatError(f'Unsupported CMNDAT version {ver:#010x} (supported {VERSION:#010x}). Refusing to edit.')
+        if ver not in CMNDAT_FORMATS:
+            raise FormatError(f'Unsupported CMNDAT version {ver:#010x}. Refusing to edit.')
+        self.version = ver
+        self.layout = CMNDAT_FORMATS[ver]
         if v8 != 0x40001:
             raise FormatError(f'Unexpected header field {v8:#x}')
         length = struct.unpack_from('<I', o, 0x10)[0]
@@ -547,8 +595,9 @@ class CommonSave:
             raise FormatError(f'zlib error: {e}')
         if not d.eof or d.unused_data:
             raise FormatError('zlib stream does not end exactly at the length field')
-        if len(raw) != DATA_SIZE:
-            raise FormatError(f'Decompressed size {len(raw)} != expected {DATA_SIZE}')
+        expected = self.layout.size
+        if len(raw) != expected:
+            raise FormatError(f'Decompressed size {len(raw)} != expected {expected}')
         self.orig_data = raw
         self.data = bytearray(raw)
         self._shadow = bytearray(raw)
@@ -560,6 +609,12 @@ class CommonSave:
         """A file-less view over decompressed data (for comparisons)."""
         self = cls.__new__(cls)
         self.path = self.original = None
+        for version, layout in CMNDAT_FORMATS.items():
+            if len(raw) == layout.size:
+                self.version, self.layout = version, layout
+                break
+        else:
+            raise FormatError(f'Unknown decompressed CMNDAT size {len(raw)}')
         self.orig_data = bytes(raw)
         self.data = bytearray(raw)
         self._shadow = bytearray(raw)
@@ -580,8 +635,7 @@ class CommonSave:
             return self.original
         comp = zlib.compress(bytes(self.data), 1)  # level 1 matches the game's own output
         length = HEADER_SIZE + len(comp)
-        out = bytearray(max(length, len(self.original)))
-        out[:HEADER_SIZE] = self.original[:HEADER_SIZE]
+        out = bytearray(self.original)
         out[HEADER_SIZE:length] = comp
         struct.pack_into('<I', out, 0x10, length)
         return bytes(out)
@@ -641,10 +695,10 @@ class CommonSave:
     @property
     def player_name(self):
         for i in range(NAME_COUNT):
-            ofs = NAME_OFS + i * NAME_SIZE
+            ofs = self.layout.name + i * NAME_SIZE
             if self.data[ofs]:
                 return self._read_name(ofs)
-        return self._read_name(NAME_OFS)
+        return self._read_name(self.layout.name)
 
     @player_name.setter
     def player_name(self, value):
@@ -655,19 +709,19 @@ class CommonSave:
             raise ValueError(f'Name must be at most {NAME_SIZE - 1} UTF-8 bytes')
         old = self.player_name
         for i in range(NAME_COUNT):
-            ofs = NAME_OFS + i * NAME_SIZE
+            ofs = self.layout.name + i * NAME_SIZE
             if self._read_name(ofs) == old:
                 self.data[ofs:ofs + NAME_SIZE] = b.ljust(NAME_SIZE, b'\0')
 
     @property
     def play_seconds(self):
         """Own finding, read only. Returns None if the value does not look like a play time."""
-        v = struct.unpack_from('<d', self.data, PLAYTIME_OFS)[0]
+        v = struct.unpack_from('<d', self.data, self.layout.playtime)[0]
         return v if 0 <= v < 3.6e7 else None
 
     # ---------- inventory ----------
     def get_slot(self, i):
-        ofs = INV_OFS + i * ITEM_SIZE
+        ofs = self.layout.bag + i * ITEM_SIZE
         rawv = struct.unpack_from('<I', self.data, ofs)[0]
         return rawv & ITEM_MASK, self.data[ofs + 4], rawv
 
@@ -679,7 +733,7 @@ class CommonSave:
             raise ValueError('Item ID out of range (0-8191)')
         if not 0 <= count <= 255:
             raise ValueError('Count must be 0-255')
-        ofs = INV_OFS + i * ITEM_SIZE
+        ofs = self.layout.bag + i * ITEM_SIZE
         if item_id == 0 or count == 0:
             self.data[ofs:ofs + 5] = b'\0' * 5
             return
@@ -728,7 +782,7 @@ class CommonSave:
         for k in (i, j):
             if not 0 <= k < INV_COUNT:
                 raise ValueError('Slot out of range')
-        a, b = INV_OFS + i * ITEM_SIZE, INV_OFS + j * ITEM_SIZE
+        a, b = self.layout.bag + i * ITEM_SIZE, self.layout.bag + j * ITEM_SIZE
         ra, rb = bytes(self.data[a:a + 5]), bytes(self.data[b:b + 5])
         self.data[a:a + 5], self.data[b:b + 5] = rb, ra
 
@@ -736,13 +790,13 @@ class CommonSave:
         """Pack the main bag to the front, ordered by item ID or name. The second bar is left alone."""
         recs = []
         for i in range(INV_MAIN):
-            ofs = INV_OFS + i * ITEM_SIZE
+            ofs = self.layout.bag + i * ITEM_SIZE
             if self.get_slot(i)[0]:
                 recs.append(bytes(self.data[ofs:ofs + 5]))
         ident = lambda r: struct.unpack_from('<I', r)[0] & ITEM_MASK
         recs.sort(key=(lambda r: (item_name(ident(r)).lower(), ident(r))) if by_name else ident)
         recs += [b'\0' * 5] * (INV_MAIN - len(recs))
-        self.data[INV_OFS:INV_OFS + INV_MAIN * ITEM_SIZE] = b''.join(recs)
+        self.data[self.layout.bag:self.layout.bag + INV_MAIN * ITEM_SIZE] = b''.join(recs)
 
     def export_bag(self):
         out = []
@@ -762,7 +816,7 @@ class CommonSave:
                 raise ValueError(f'Bad preset entry: slot {slot}, item {item_id}, count {count}')
             paint_bits(*paint)
         if clear:
-            self.data[INV_OFS:INV_OFS + INV_COUNT * ITEM_SIZE] = bytes(INV_COUNT * ITEM_SIZE)
+            self.data[self.layout.bag:self.layout.bag + INV_COUNT * ITEM_SIZE] = bytes(INV_COUNT * ITEM_SIZE)
         for slot, item_id, count, paint in entries:
             self.set_slot(slot, item_id, count, paint)
 
@@ -829,45 +883,46 @@ class CommonSave:
     def get_flag(self, i):
         if not 1 <= i < FLAG_COUNT:
             raise ValueError(f'Flag must be 1-{FLAG_COUNT - 1}')
-        return bool(self.data[FLAGS_OFS + (i >> 3)] >> (i & 7) & 1)
+        return bool(self.data[self.layout.flags + (i >> 3)] >> (i & 7) & 1)
 
     def set_flag(self, i, on):
         if not 1 <= i < FLAG_COUNT:
             raise ValueError(f'Flag must be 1-{FLAG_COUNT - 1}')
         if on:
-            self.data[FLAGS_OFS + (i >> 3)] |= 1 << (i & 7)
+            self.data[self.layout.flags + (i >> 3)] |= 1 << (i & 7)
         else:
-            self.data[FLAGS_OFS + (i >> 3)] &= ~(1 << (i & 7)) & 0xFF
+            self.data[self.layout.flags + (i >> 3)] &= ~(1 << (i & 7)) & 0xFF
 
     def flags_set(self):
         return [i for i in range(1, FLAG_COUNT) if self.get_flag(i)]
 
     # ---------- moves ----------
     def skill(self, i):
-        uses, flag = struct.unpack_from('<IB', self.data, ABIL_OFS + i * 8)
+        uses, flag = struct.unpack_from('<IB', self.data, self.layout.skills + i * SKILL_SIZE)
         learned = bool(flag & 1)
         if i == 10:
-            learned = learned and bool(self.data[FLAGS_OFS + 7] & 1)
+            learned = learned and bool(self.data[self.layout.flags + 7] & 1)
         if i == 11:
-            learned = learned and bool(self.data[FLAGS_OFS + 7] & 2)
+            learned = learned and bool(self.data[self.layout.flags + 7] & 2)
         return uses, learned
 
     def wheel(self):
-        return list(self.data[SKILL_WHEEL_OFS:SKILL_WHEEL_OFS + SKILL_WHEEL_COUNT])
+        start = self.layout.skill_wheel
+        return list(self.data[start:start + SKILL_WHEEL_COUNT])
 
     def learn_skill(self, i):
         if i not in PUBLIC_SKILLS:
             raise ValueError(f'Move {i} is not a supported move ({PUBLIC_SKILLS})')
         if i == 10:
-            self.data[FLAGS_OFS + 7] |= 1
+            self.data[self.layout.flags + 7] |= 1
         if i == 11:
-            self.data[FLAGS_OFS + 7] |= 2
-        ofs = ABIL_OFS + i * 8 + 4
+            self.data[self.layout.flags + 7] |= 2
+        ofs = self.layout.skills + i * SKILL_SIZE + 4
         if self.data[ofs] & 1:
             return
         self.data[ofs] |= 1
         if i in WHEEL_SKILLS:
-            w = SKILL_WHEEL_OFS
+            w = self.layout.skill_wheel
             wheel = self.data[w:w + 8]
             if i not in wheel and 0 in wheel:
                 self.data[w + wheel.index(0)] = i
@@ -877,12 +932,12 @@ class CommonSave:
         (e.g. its food boost, Dive and the Surf food boost for Surf). The use counter is kept."""
         if i not in PUBLIC_SKILLS:
             raise ValueError(f'Move {i} is not a supported move ({PUBLIC_SKILLS})')
-        self.data[ABIL_OFS + i * 8 + 4] &= 0xFE
+        self.data[self.layout.skills + i * SKILL_SIZE + 4] &= 0xFE
         if i == 10:
-            self.data[FLAGS_OFS + 7] &= 0xFE
+            self.data[self.layout.flags + 7] &= 0xFE
         if i == 11:
-            self.data[FLAGS_OFS + 7] &= 0xFD
-        w = SKILL_WHEEL_OFS
+            self.data[self.layout.flags + 7] &= 0xFD
+        w = self.layout.skill_wheel
         for k in range(SKILL_WHEEL_COUNT):
             if self.data[w + k] == i:
                 self.data[w + k] = 0
@@ -897,7 +952,7 @@ class CommonSave:
             raise ValueError('Wheel slot out of range')
         if move and not (move in WHEEL_SKILLS and self.skill(move)[1]):
             raise ValueError('Choose a learned wheel move or leave the slot empty')
-        w = SKILL_WHEEL_OFS
+        w = self.layout.skill_wheel
         cur = self.data[w + slot]
         if cur == move:
             return
@@ -932,40 +987,40 @@ class CommonSave:
 
     # ---------- emotes (the game calls them reactions) ----------
     def reaction_learned(self, i):
-        return bool(self.data[REACT_OFS + i] & 1)
+        return bool(self.data[self.layout.reactions + i] & 1)
 
     def reactions_learned(self):
         return [i for i in range(REACT_COUNT) if self.reaction_learned(i)]
 
     def reaction_wheel(self):
-        return [self.data[REACT_WHEEL_OFS + k * 2] for k in range(REACT_WHEEL_COUNT)]
+        return [self.data[self.layout.reaction_wheel + k * 2] for k in range(REACT_WHEEL_COUNT)]
 
     def learn_reaction(self, i):
         if i not in PUBLIC_REACTIONS:
             raise ValueError('Choose an emote from the list')
         if self.reaction_learned(i):
             return
-        self.data[REACT_OFS + i] |= 1
+        self.data[self.layout.reactions + i] |= 1
         wheel = self.reaction_wheel()
         if i not in wheel and 0 in wheel:
             k = wheel.index(0)
-            self.data[REACT_WHEEL_OFS + k * 2] = i
-            self.data[REACT_WHEEL_OFS + k * 2 + 1] = 0
+            self.data[self.layout.reaction_wheel + k * 2] = i
+            self.data[self.layout.reaction_wheel + k * 2 + 1] = 0
 
     # ---------- item catalog (read only for normal items) ----------
     def catalog_state(self, item_id):
         """Raw catalog byte for an item (0 = never obtained). Read only: the editor never writes it for normal items."""
-        return self.data[CATALOG_OFS + item_id] if 0 < item_id < len(ITEM_NAMES) else 0
+        return self.data[self.layout.catalog + item_id] if 0 < item_id < len(ITEM_NAMES) else 0
 
     def catalog_items(self):
         """Set of item IDs the item catalog marks as obtained (wardrobe entries excluded)."""
-        base, wid = CATALOG_OFS, set(WARDROBE_IDS)
+        base, wid = self.layout.catalog, set(WARDROBE_IDS)
         blk = self.data[base:base + len(ITEM_NAMES)]
         return {i for i, v in enumerate(blk) if v and i and i not in wid}
 
     # ---------- wardrobe (outfits and hairstyles) ----------
     def wardrobe_owned(self, item_id):
-        return self.data[CATALOG_OFS + item_id] != 0
+        return self.data[self.layout.catalog + item_id] != 0
 
     def wardrobe_available(self, item_id):
         """Owned, or available from the start without being stored."""
@@ -980,7 +1035,7 @@ class CommonSave:
             if i not in WARDROBE_IDS:
                 raise ValueError(f'{i} is not a wardrobe entry')
             if not self.wardrobe_owned(i):
-                self.data[CATALOG_OFS + i] = WARDROBE_OWNED
+                self.data[self.layout.catalog + i] = WARDROBE_OWNED
 
     def lock_wardrobe(self, ids):
         """Mark outfits/hairstyles as not owned again. Starting outfits/hairstyles cannot be removed."""
@@ -989,7 +1044,7 @@ class CommonSave:
                 raise ValueError(f'{i} is not a wardrobe entry')
             if i in WARDROBE_DEFAULTS:
                 raise ValueError(f'{KNOWN_WARDROBE.get(i, i)} is available from the start and cannot be removed')
-            self.data[CATALOG_OFS + i] = 0
+            self.data[self.layout.catalog + i] = 0
 
     # ---------- collection: Pokédex, habitats, crafting recipes, cooking, photo frames/filters ----------
     def collection_state(self, kind, i):
@@ -998,25 +1053,25 @@ class CommonSave:
             raise ValueError(f'{i} is not an entry of {COLLECTION_INFO[kind][0]}')
         d = self.data
         if kind == 'dex':
-            v = d[DEX_OFS + i]
+            v = d[self.layout.dex + i]
             return 2 if v & 3 == 3 else 1 if v & 8 else 0
         if kind == 'habitat':
-            v = d[HABITAT_OFS + i * HABITAT_SIZE]
+            v = d[self.layout.habitats + i * HABITAT_SIZE]
             return 2 if v & 2 else v & 1
         if kind == 'recipe':
-            return 2 if d[RECIPE_OFS + i * RECIPE_SIZE + 4] & 2 else 0
+            return 2 if d[self.layout.recipes + i * RECIPE_SIZE + 4] & 2 else 0
         if kind == 'cooking':
-            known = [d[COOK_OFS + r] & 1 for r in COOK_ROWS[i]]
+            known = [d[self.layout.cooking + r] & 1 for r in COOK_ROWS[i]]
             return 2 if all(known) else 1 if any(known) else 0
         if kind == 'item':
-            return 2 if d[CATALOG_OFS + i] else 0
+            return 2 if d[self.layout.catalog + i] else 0
         if kind == 'record':
-            return 2 if d[RECORD_OFS + i] & 1 else 0
+            return 2 if d[self.layout.records + i] & 1 else 0
         if kind == 'artifact':
-            return 2 if d[ARTIFACT_OFS + i] & 1 else 0
+            return 2 if d[self.layout.artifacts + i] & 1 else 0
         if kind == 'photoop':
-            return 2 if d[PHOTOOP_OFS + i] & 1 else 0
-        ofs = PHOTO_STYLE_OFS + (FRAME_COUNT if kind == 'filter' else 0)
+            return 2 if d[self.layout.photo_ops + i] & 1 else 0
+        ofs = self.layout.photo_styles + (FRAME_COUNT if kind == 'filter' else 0)
         return 2 if d[ofs + i] & 1 else 0
 
     def collection_count(self, kind, state=2):
@@ -1034,42 +1089,42 @@ class CommonSave:
         todo = [i for i in ids if self.collection_state(kind, i) < (1 if partial else 2)]
         order = 0
         if kind == 'recipe' and todo:
-            order = max(struct.unpack_from('<H', d, RECIPE_OFS + k * RECIPE_SIZE + 2)[0] for k in range(RECIPE_COUNT))
+            order = max(struct.unpack_from('<H', d, self.layout.recipes + k * RECIPE_SIZE + 2)[0] for k in range(RECIPE_COUNT))
             if order + len(todo) > 0xFFFF:
                 raise ValueError('There is no room for more recipes in the learned order')
         for i in todo:
             if kind == 'dex':
-                d[DEX_OFS + i] |= 8 if partial else 3
+                d[self.layout.dex + i] |= 8 if partial else 3
             elif kind == 'habitat':
-                d[HABITAT_OFS + i * HABITAT_SIZE] |= 1 if partial else 3
+                d[self.layout.habitats + i * HABITAT_SIZE] |= 1 if partial else 3
             elif kind == 'recipe':
                 order += 1
-                o = RECIPE_OFS + i * RECIPE_SIZE
+                o = self.layout.recipes + i * RECIPE_SIZE
                 struct.pack_into('<H', d, o + 2, order)
                 d[o + 4] |= 2
             elif kind == 'cooking':
                 for r in COOK_ROWS[i]:
-                    d[COOK_OFS + r] |= 1
+                    d[self.layout.cooking + r] |= 1
             elif kind == 'item':
-                d[CATALOG_OFS + i] = CATALOG_OBTAINED
+                d[self.layout.catalog + i] = CATALOG_OBTAINED
             elif kind == 'record':
-                d[RECORD_OFS + i] |= 1
+                d[self.layout.records + i] |= 1
             elif kind == 'artifact':
-                d[ARTIFACT_OFS + i] |= 1
+                d[self.layout.artifacts + i] |= 1
                 item = ARTIFACTS[i][0]
-                if not d[CATALOG_OFS + item]:
-                    d[CATALOG_OFS + item] = CATALOG_OBTAINED
+                if not d[self.layout.catalog + item]:
+                    d[self.layout.catalog + item] = CATALOG_OBTAINED
             elif kind == 'photoop':
-                d[PHOTOOP_OFS + i] |= 1
+                d[self.layout.photo_ops + i] |= 1
             else:
-                d[PHOTO_STYLE_OFS + (FRAME_COUNT if kind == 'filter' else 0) + i] |= 1
+                d[self.layout.photo_styles + (FRAME_COUNT if kind == 'filter' else 0) + i] |= 1
         return len(todo)
 
     # ---------- quests ----------
     def quest_state(self, q):
         if not 0 <= q < QUEST_COUNT:
             raise ValueError(f'Quest must be 0-{QUEST_COUNT - 1}')
-        return struct.unpack_from('<H', self.data, QUEST_OFS + 2 * q)[0]
+        return struct.unpack_from('<H', self.data, self.layout.quests + 2 * q)[0]
 
     def quests_in(self, state):
         return [q for q in QUESTS if self.quest_state(q) == state]
@@ -1079,7 +1134,7 @@ class CommonSave:
         if state not in QUEST_STATES:
             raise ValueError(f'Quest state must be one of {sorted(QUEST_STATES)}')
         self.quest_state(q)
-        struct.pack_into('<H', self.data, QUEST_OFS + 2 * q, state)
+        struct.pack_into('<H', self.data, self.layout.quests + 2 * q, state)
 
     def _apply_effects(self, q, phase):
         """Carry out the parts of a quest's start or done commands that live in this file. Returns the command
@@ -1140,29 +1195,30 @@ class CommonSave:
     # ---------- Life Coins ----------
     @property
     def coins(self):
-        return struct.unpack_from('<i', self.data, COINS_OFS)[0]
+        return struct.unpack_from('<i', self.data, self.layout.coins)[0]
 
     @coins.setter
     def coins(self, value):
         if not 0 <= value <= COINS_MAX:
             raise ValueError(f'Life Coins must be 0-{COINS_MAX:,}')
-        struct.pack_into('<i', self.data, COINS_OFS, value)
+        struct.pack_into('<i', self.data, self.layout.coins, value)
 
     def forget_reaction(self, i):
         """Unlearn an emote and take it off the emote wheel."""
         if i not in PUBLIC_REACTIONS:
             raise ValueError('Choose an emote from the list')
-        self.data[REACT_OFS + i] &= 0xFE
+        self.data[self.layout.reactions + i] &= 0xFE
         for k in range(REACT_WHEEL_COUNT):
-            if self.data[REACT_WHEEL_OFS + k * 2] == i:
-                self.data[REACT_WHEEL_OFS + k * 2:REACT_WHEEL_OFS + k * 2 + 2] = b'\0\0'
+            pos = self.layout.reaction_wheel + k * 2
+            if self.data[pos] == i:
+                self.data[pos:pos + 2] = b'\0\0'
 
     def set_reaction_slot(self, slot, emote):
         if not 0 <= slot < REACT_WHEEL_COUNT:
             raise ValueError('Wheel slot out of range')
         if emote and not (emote in PUBLIC_REACTIONS and self.reaction_learned(emote)):
             raise ValueError('Choose a learned emote or leave the slot empty')
-        w = REACT_WHEEL_OFS
+        w = self.layout.reaction_wheel
         if self.data[w + slot * 2] == emote:
             return
         for k in range(REACT_WHEEL_COUNT):

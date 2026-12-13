@@ -250,7 +250,7 @@ class OverviewPage(Page):
         self.tiles['Photos'].set(len(a) if a is not None else ('…' if app.album_state == 'loading' else '-'),
                                  'in the album' if a is not None else app.album_state)
         self.tiles['Play time'].set(ps.fmt_playtime(pt) if pt is not None else '-', 'read from the save')
-        self.ver.setText(W.bullet_text([f'Save version {ps.VERSION:#010x} (Pokopia 2.0.x)',
+        self.ver.setText(W.bullet_text([f'Save version {c.version:#010x} (Pokopia {c.layout.game})',
                                         'Writes only G00\\CMNDAT.BIN and islands you edit',
                                         'Photos and the game\'s backup slot stay untouched']))
         fm = self.folder.fontMetrics()

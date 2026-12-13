@@ -7,6 +7,7 @@ The photo layout, and the meaning of
 block id 349 (sea water), are own findings from a real save.
 """
 import array, datetime, glob, io, logging, os, shutil, struct, subprocess, sys, unicodedata, zlib
+from dataclasses import dataclass
 import pokopia_save as ps
 
 try:
@@ -19,16 +20,69 @@ DATA = os.path.join(HERE, 'data')
 
 
 # ---------------------------------------------------------------- island maps
+STAGE_VERSION = 0x0300018B
+STAGE_HEADER = 0x124
+STAGE_SIZE = 0x83FFDB8
+STAGE_PART_CAPACITY = 0xC8000
+
+
+@dataclass(frozen=True)
+class StageLayout:
+    chunk_map: int
+    habitats: int
+
+    @property
+    def part_count(self):
+        return self.chunk_map + 4096 * 2 + 4
+
+    @property
+    def part_pool(self):
+        return self.part_count + 4
+
+    @property
+    def points(self):
+        return self.part_pool + STAGE_PART_CAPACITY * 16
+
+
+STAGE_FORMATS = {
+    STAGE_VERSION: StageLayout(chunk_map=0x58571B, habitats=0x4C0640),
+    0x0300025D: StageLayout(chunk_map=0x5907F2, habitats=0x4C90C5),
+}
+
+
+def decode_stage(blob):
+    if len(blob) < STAGE_HEADER:
+        raise ps.FormatError('Island file too small')
+    magic, version = struct.unpack_from('<II', blob)
+    if magic != ps.MAGIC:
+        raise ps.FormatError(f'Bad magic {magic:#x}')
+    if version not in STAGE_FORMATS:
+        raise ps.FormatError(f'Unsupported island version {version:#010x}')
+    length = struct.unpack_from('<I', blob, 0x10)[0]
+    if not STAGE_HEADER < length <= len(blob):
+        raise ps.FormatError('Compressed length field is invalid')
+    stream = zlib.decompressobj()
+    try:
+        raw = stream.decompress(memoryview(blob)[STAGE_HEADER:length], STAGE_SIZE + 1)
+    except zlib.error as exc:
+        raise ps.FormatError(f'zlib error: {exc}') from exc
+    if len(raw) != STAGE_SIZE:
+        raise ps.FormatError(f'Island size {len(raw)} != expected {STAGE_SIZE}')
+    if not stream.eof or stream.unused_data:
+        raise ps.FormatError('Island zlib stream does not end at the length field')
+    return STAGE_FORMATS[version], raw
+
+
 class StageMap:
-    """Top-down view of one island (G00/STGDAT##.BIN)."""
-    VERSION = 0x0300018B
-    HEADER = 0x124
-    DATA_SIZE = 0x83FFDB8
-    CHUNK_MAP = 0x58571B      # 64 x 64 u16, 0xFFFF = not allocated
-    PART_COUNT = 0x58771F
-    PART_POOL = 0x587723      # 16-byte placed-object records
-    PART_CAPACITY = 0xC8000
-    POINTS = 0x1207723        # u32 per handle: (part index << 12) | chunk
+    """Top-down view of one island. Instance layout selects its offsets; class constants describe 2.0.x."""
+    VERSION = STAGE_VERSION
+    HEADER = STAGE_HEADER
+    DATA_SIZE = STAGE_SIZE
+    CHUNK_MAP = STAGE_FORMATS[VERSION].chunk_map
+    PART_COUNT = STAGE_FORMATS[VERSION].part_count
+    PART_POOL = STAGE_FORMATS[VERSION].part_pool
+    POINTS = STAGE_FORMATS[VERSION].points
+    PART_CAPACITY = STAGE_PART_CAPACITY
     GRID = 0x23FFEDC
     CHUNK_CELLS = 0x20000     # 32 x 32 columns x 128 high, 3 bytes per cell
     ID_MASK = 0x7FF
@@ -41,25 +95,8 @@ class StageMap:
         self.path, self.area = path, area
         self.name = ps.name_of(ps.AREA_NAMES, area, 'Area')
         with open(path, 'rb') as f:
-            o = f.read()
-        if len(o) < self.HEADER:
-            raise ps.FormatError('Island file too small')
-        magic, ver = struct.unpack_from('<II', o, 0)
-        if magic != ps.MAGIC:
-            raise ps.FormatError(f'Bad magic {magic:#x}')
-        if ver != self.VERSION:
-            raise ps.FormatError(f'Unsupported island version {ver:#010x}')
-        length = struct.unpack_from('<I', o, 0x10)[0]
-        if not (self.HEADER < length <= len(o)):
-            raise ps.FormatError('Compressed length field is invalid')
-        try:
-            d = zlib.decompress(o[self.HEADER:length])
-        except zlib.error as e:
-            raise ps.FormatError(f'zlib error: {e}')
-        del o
-        if len(d) != self.DATA_SIZE:
-            raise ps.FormatError(f'Island size {len(d)} != expected {self.DATA_SIZE}')
-        self.parts = struct.unpack_from('<i', d, self.PART_COUNT)[0]
+            self.layout, d = decode_stage(f.read())
+        self.parts = struct.unpack_from('<i', d, self.layout.part_count)[0]
         self._scan(d, progress)
         self.placed = self._read_parts(d)
 
@@ -70,7 +107,7 @@ class StageMap:
         if not 0 < n <= self.PART_CAPACITY:
             return []
         out = []
-        pool, points = self.PART_POOL, self.POINTS
+        pool, points = self.layout.part_pool, self.layout.points
         for i in range(n):
             loc, state = struct.unpack_from('<II', d, pool + i * 16 + 4)
             h = (state >> 4) & 0xFFFFF
@@ -107,7 +144,7 @@ class StageMap:
         return sorted(hits, key=lambda p: -(p[6] + p[7]))
 
     def _scan(self, d, progress):
-        cmap = struct.unpack_from('<4096H', d, self.CHUNK_MAP)
+        cmap = struct.unpack_from('<4096H', d, self.layout.chunk_map)
         alloc = [(i, s) for i, s in enumerate(cmap) if s != 0xFFFF]
         if not alloc:
             raise ps.FormatError('Island has no terrain')
@@ -684,7 +721,7 @@ def find_saves(extra_roots=(), defaults=True):
             continue
         mtime = os.path.getmtime(os.path.join(folder, 'G00', 'CMNDAT.BIN'))
         out.append(dict(folder=os.path.normpath(folder), emulator=emu, profile=profile,
-                        saved=datetime.datetime.fromtimestamp(mtime), supported=h[1] == ps.VERSION))
+                        saved=datetime.datetime.fromtimestamp(mtime), supported=h[1] in ps.CMNDAT_FORMATS))
     out.sort(key=lambda e: e['saved'], reverse=True)
     return out
 

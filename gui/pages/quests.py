@@ -367,7 +367,7 @@ class QuestsPage(Page):
     # ---------- detail panel ----------
     def saved_state(self, q):
         """State in the file as opened, to tell edits made here apart from the game's own progress."""
-        return struct.unpack_from('<H', self.c.orig_data, ps.QUEST_OFS + 2 * q)[0]
+        return struct.unpack_from('<H', self.c.orig_data, self.c.layout.quests + 2 * q)[0]
 
     def show_detail(self):
         c, ids = self.c, list(self.current)

@@ -9,7 +9,7 @@
 [![Download](https://img.shields.io/github/v/release/cycalo/Pokopia-Editor?label=Download&style=for-the-badge&color=2ecc71)](https://github.com/cycalo/Pokopia-Editor/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
 [![macOS](https://img.shields.io/badge/macOS-build%20from%20source-555555?style=for-the-badge&logo=apple&logoColor=white)](#build-for-macos)
-![Pokopia](https://img.shields.io/badge/Pokopia-2.0.x-e74c3c?style=for-the-badge)
+![Pokopia](https://img.shields.io/badge/Pokopia-2.0.x%20%7C%203.0.0-e74c3c?style=for-the-badge)
 
 <img src="docs/screenshots/island-3d-hero.png" width="49%" alt="The Island Map in 3D, with the game's own models">
 <img src="docs/charizard_fly.gif" width="49%" alt="Play as Pokemon: flying around town as Charizard">
@@ -26,6 +26,8 @@
 
 Supported emulators: **Eden · Yuzu · Suyu · Sudachi · Citron · Torzu · Ryujinx**.
 On macOS, the editor also finds **NXNative** saves in `~/Library/Application Support/nxnative/0400A3A01EE4C000/save`.
+It edits 2.0.x and 3.0.0 saves in their original format, even when only some islands have been upgraded.
+The bundled item and quest lists cover previously known content. Save support does not update the 2.0.0 game mods for 3.0.0.
 If your save isn't found, click **Open → Browse for a folder**.
 [Recompia](https://github.com/Dittobyte/Recompia) saves are found automatically too; choose which one opens at start on the Overview page.
 

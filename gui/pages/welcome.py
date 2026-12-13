@@ -27,7 +27,7 @@ class WelcomePage(QWidget):
         lay.addSpacing(14)
         row = W.hbox(None, W.button('Find my save…', T.G['search'], app.open_dialog, accent=True), None)
         lay.addLayout(row)
-        tip = W.label('Pokopia 2.0.x saves from Recompia, Eden, Yuzu, Ryujinx and others', 'small')
+        tip = W.label('Pokopia 2.0.x and 3.0.0 saves from NXNative, Recompia and other emulators', 'small')
         tip.setAlignment(Qt.AlignCenter)
         lay.addSpacing(6)
         lay.addWidget(tip)
