@@ -32,7 +32,7 @@ If your save isn't found, click **Open → Browse for a folder**.
 [Recompia](https://github.com/Dittobyte/Recompia) saves are found automatically too; choose which one opens at start on the Overview page.
 
 > [!NOTE]
-> If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**.
+> If Windows shows _"Windows protected your PC"_, click **More info → Run anyway**.
 > The warning appears because the app is new and unsigned.
 
 ### Build for macOS
@@ -59,20 +59,20 @@ Use **⌘** in place of **Ctrl** for editor shortcuts on the Mac.
 
 The pages are grouped by what you want to change: your **Save**, your **Player**, your **Island**, and **Extras**.
 
-| | Page | |
-|:-:|---|---|
-| 🏠 | **Overview** | Rename your player, see your stats, choose which save opens (emulator or Recompia), and use one-click actions: max friendship, learn every emote, unlock the wardrobe |
-| 📷 | **Photos** | Browse your in-game album and export full-size photos |
-| 🛟 | **Backups** | Make, compare, restore and delete backups |
-| 🎒 | **Bag** | Browse and search every item in the game by category, then drag or double-click it into your bag. Swap slots, copy with Ctrl, set amounts and colours. Expansion Pass and event items are tagged and can be filtered |
-| 👕 | **Wardrobe** | Unlock any outfit or hairstyle, or all of them at once, including the Expansion Pass ones |
-| ✨ | **Moves & Emotes** | Learn or unlearn with a click, then set up your move and emote wheels |
-| 🗺️ | **Island Map** | Edit your islands in 2D or **3D**: move, place, grab, copy and paste objects, paint paths with brushes, boxes or a bucket fill, raise or flatten the ground, and build any of 252 habitats in one click. In 3D, put blocks on any face for walls, bridges and overhangs, dig tunnels and drag objects onto platforms, with the game's own 3D models, sun shadows and moving water. Work one layer at a time for caves and floating islands, save builds as blueprints and whole islands as layouts, and see which way everything faces. Dye furniture and move residents between habitats <sub>(experimental)</sub>. Export as PNG |
-| 💛 | **Residents** | Set friendship, see when you met each resident, and find their home on the map |
-| 📜 | **Quests** <sub>(experimental)</sub> | See where every quest stands and finish one that is stuck, for example after Link Play. Wasteland quest names mapped by MrGrangerplays |
-| ⭐ | **Collection** | Complete the Pokédex, Habitat Dex, recipes, item list, Human Records, Ancient Artifacts, Highlight Reel, and photo frames and filters, one at a time or all at once. Turn on upgrades and set your Life Coins |
-| 🧩 | **Mods** | Install game mods: Play as Pokemon, Unlimited Crafting Storage Range |
-| 🔧 | **Advanced** | Raw save flags and other values that aren't checked yet. Locked until you unlock it |
+|     | Page                                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| :-: | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🏠  | **Overview**                         | Rename your player, see your stats, choose which save opens (emulator or Recompia), and use one-click actions: max friendship, learn every emote, unlock the wardrobe                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 📷  | **Photos**                           | Browse your in-game album and export full-size photos                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 🛟  | **Backups**                          | Make, compare, restore and delete backups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 🎒  | **Bag**                              | Browse and search every item in the game by category, then drag or double-click it into your bag. Swap slots, copy with Ctrl, set amounts and colours. Expansion Pass and event items are tagged and can be filtered                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 👕  | **Wardrobe**                         | Unlock any outfit or hairstyle, or all of them at once, including the Expansion Pass ones                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ✨  | **Moves & Emotes**                   | Learn or unlearn with a click, then set up your move and emote wheels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 🗺️  | **Island Map**                       | Edit your islands in 2D or **3D**: move, place, grab, copy and paste objects, paint paths with brushes, boxes or a bucket fill, raise or flatten the ground, and build any of 252 habitats in one click. In 3D, put blocks on any face for walls, bridges and overhangs, dig tunnels and drag objects onto platforms, with the game's own 3D models, sun shadows and moving water. Work one layer at a time for caves and floating islands, save builds as blueprints and whole islands as layouts, and see which way everything faces. Dye furniture and move residents between habitats <sub>(experimental)</sub>. Export as PNG |
+| 💛  | **Residents**                        | Set friendship, see when you met each resident, and find their home on the map                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 📜  | **Quests** <sub>(experimental)</sub> | See where every quest stands and finish one that is stuck, for example after Link Play. Wasteland quest names mapped by MrGrangerplays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ⭐  | **Collection**                       | Complete the Pokédex, Habitat Dex, recipes, item list, Human Records, Ancient Artifacts, Highlight Reel, and photo frames and filters, one at a time or all at once. Turn on upgrades and set your Life Coins                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 🧩  | **Mods**                             | Install game mods: Play as Pokemon, Unlimited Crafting Storage Range                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 🔧  | **Advanced**                         | Raw save flags and other values that aren't checked yet. Locked until you unlock it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Theme, narrow sidebar (`Ctrl+B`), update checks, the backup and game-file folders, and help are on the **Settings** page (bottom of the sidebar, `Ctrl+,`).
 
@@ -125,16 +125,16 @@ Turn into any Pokémon in Pokopia. Use their abilities: flying Pokémon can fly,
 2. Restart the game and tick **Play as Pokemon** in its Properties → Add-Ons.
 3. In the game, press **ZL + L3**. To choose the Pokémon, pick one on the Mods page and press **Transform**, or use ZL + D-pad.
 
-| Press | Does |
-|---|---|
-| **ZL + L3** (left stick click) | Transform; press again to turn back |
-| **ZL + D-pad Left / Right** | Previous / next Pokémon (not while holding an object: they rotate it) |
-| **ZR** as a flying Pokémon | Take off, hold to rise |
-| **ZL** while flying | Descend; hold on the ground to land |
-| **ZL + ZR** while flying | Drop out of the air |
-| **ZR** (Pokémon that can't fly) or **ZL + D-pad Down** | Use the Pokémon's ability: Grow, Burn, Water or Generate |
-| **A** | Open doors, craft, open boxes and the bag, pick things up, build and headbutt fruit trees, as a Pokémon too |
-| **ZL** / **ZR** while swimming | Dive / rise again |
+| Press                                                  | Does                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **ZL + L3** (left stick click)                         | Transform; press again to turn back                                                                         |
+| **ZL + D-pad Left / Right**                            | Previous / next Pokémon (not while holding an object: they rotate it)                                       |
+| **ZR** as a flying Pokémon                             | Take off, hold to rise                                                                                      |
+| **ZL** while flying                                    | Descend; hold on the ground to land                                                                         |
+| **ZL + ZR** while flying                               | Drop out of the air                                                                                         |
+| **ZR** (Pokémon that can't fly) or **ZL + D-pad Down** | Use the Pokémon's ability: Grow, Burn, Water or Generate                                                    |
+| **A**                                                  | Open doors, craft, open boxes and the bag, pick things up, build and headbutt fruit trees, as a Pokémon too |
+| **ZL** / **ZR** while swimming                         | Dive / rise again                                                                                           |
 
 - **Only for Pokopia 2.0.0** (update 655360).
 - **Transform** on the Mods page is Windows-only and needs the emulator on the same PC. On Mac or console, pick the Pokémon before installing or use the in-game button combos.
@@ -177,23 +177,23 @@ More details: [mods/unlimited-crafting-storage-range](mods/unlimited-crafting-st
 
 ## ⌨️ Shortcuts
 
-| Keys | Action | | Keys | Action |
-|---|---|---|---|---|
-| `Ctrl+O` | Open a save | | `Ctrl+Z` | Undo |
-| `Ctrl+S` | Save | | `Ctrl+Y` | Redo |
-| `Ctrl+F` | Search | | `F5` | Reload |
-| `Ctrl+1`–`9` | Switch page | | `Ctrl+,` | Settings |
+| Keys         | Action      |     | Keys     | Action   |
+| ------------ | ----------- | --- | -------- | -------- |
+| `Ctrl+O`     | Open a save |     | `Ctrl+Z` | Undo     |
+| `Ctrl+S`     | Save        |     | `Ctrl+Y` | Redo     |
+| `Ctrl+F`     | Search      |     | `F5`     | Reload   |
+| `Ctrl+1`–`9` | Switch page |     | `Ctrl+,` | Settings |
 
 On the Island Map:
 
-| Keys | Action | | Keys | Action |
-|---|---|---|---|---|
-| `V` `P` `T` `B` `H` `S` `I` | Select, Place, Habitat, Paint, Height, Blueprints (paste), Pick | | `L` | One layer at a time on or off |
-| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy, cut, paste (works across islands) | | `Page Up` / `Page Down` | Layer up or down (raise or lower a paste) |
-| `Shift`-drag | Box-select a build (with its walls and floors) | | `Alt` + wheel | Layer up or down |
-| `Shift`-click | Paint a straight line | | `[` `]` | Brush size |
-| `R` | Turn | | `Esc` | Stop, or clear the selection |
-| `3` | 3D view on or off | | Right-click an object | Grab or copy it (left click puts it down) |
+| Keys                           | Action                                                          |     | Keys                    | Action                                    |
+| ------------------------------ | --------------------------------------------------------------- | --- | ----------------------- | ----------------------------------------- |
+| `V` `P` `T` `B` `H` `S` `I`    | Select, Place, Habitat, Paint, Height, Blueprints (paste), Pick |     | `L`                     | One layer at a time on or off             |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy, cut, paste (works across islands)                         |     | `Page Up` / `Page Down` | Layer up or down (raise or lower a paste) |
+| `Shift`-drag                   | Box-select a build (with its walls and floors)                  |     | `Alt` + wheel           | Layer up or down                          |
+| `Shift`-click                  | Paint a straight line                                           |     | `[` `]`                 | Brush size                                |
+| `R`                            | Turn                                                            |     | `Esc`                   | Stop, or clear the selection              |
+| `3`                            | 3D view on or off                                               |     | Right-click an object   | Grab or copy it (left click puts it down) |
 
 In the 3D view every tool works as on the map. Paint ground offers **Put blocks** (on the face you click: on top to
 build up, on a side to build out), **Remove blocks** (the block you click) and **Paint ground**; a stroke or box stays
