@@ -400,7 +400,7 @@ def recompia_romfs():
         for line in lines:
             k, _, v = line.partition('=')
             if k.strip().lower() == 'romfs' and v.strip():
-                r = normalize(v.strip().strip('"'))
+                r = normalize(os.path.join(d, v.strip().strip('"')))    # Recompia writes it relative to its own folder
                 if r and r not in out:
                     out.append(r)
     for d in dumps:

@@ -61,7 +61,7 @@ def placeable():
     """{lower-case item name: (item id, variation)} for every item that can stand on an island."""
     px.map_part(0)
     out = {}
-    for var, (base, item, w, h, d, _) in sorted(px._MAP_PARTS.items()):
+    for var, (base, item, w, h, d, *_) in sorted(px._MAP_PARTS.items()):
         n = ps.item_name(item) if item else ''
         if item and n and not n.startswith('Item ') and n.lower() not in out:
             out[n.lower()] = (item, var)

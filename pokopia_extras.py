@@ -108,13 +108,13 @@ class StageMap:
             return []
         out = []
         pool, points = self.layout.part_pool, self.layout.points
-        for i in range(n):
-            loc, state = struct.unpack_from('<II', d, pool + i * 16 + 4)
-            h = (state >> 4) & 0xFFFFF
-            if h >= self.PART_CAPACITY:
+        for handle in range(1, n):
+            pt = struct.unpack_from('<I', d, points + handle * 4)[0]
+            record = pt >> 12
+            if not 0 < record < self.PART_CAPACITY:
                 continue
-            pt = struct.unpack_from('<I', d, points + h * 4)[0]
-            if pt >> 12 != i:
+            loc, state = struct.unpack_from('<II', d, pool + record * 16 + 4)
+            if (state >> 4) & 0xFFFFF != handle:
                 continue
             ch = pt & 0xFFF
             var = loc & 0xFFF
@@ -301,7 +301,7 @@ _MAP_PARTS = None
 
 
 def map_part(variation):
-    """(base part, item id, width, height, depth, can_edit) for a placed-object variation, from
+    """(base part, item id, width, height, depth, can_edit, solid) for a placed-object variation, from
     data/map_parts.bin (4096 x 8 bytes). None if unknown."""
     global _MAP_PARTS
     if _MAP_PARTS is None:
@@ -312,7 +312,7 @@ def map_part(variation):
             if len(b) == 4096 * 8:
                 for i, rec in enumerate(struct.iter_unpack('<HHBBBB', b)):
                     if rec[1] or rec[0]:
-                        _MAP_PARTS[i] = (rec[0], rec[1], rec[2], rec[3], rec[4], bool(rec[5]))
+                        _MAP_PARTS[i] = (rec[0], rec[1], rec[2], rec[3], rec[4], bool(rec[5] & 1), bool(rec[5] & 2))
         except OSError:
             pass
     return _MAP_PARTS.get(variation)
@@ -322,7 +322,8 @@ def placeable_items():
     """{item id: (width, height, depth)} for every item that can be placed on an island."""
     map_part(0)
     out = {}
-    for base, item, w, h, d, _ in _MAP_PARTS.values():
+    newer = ps.NEW_IN_300.get('variation', ())
+    for _, (base, item, w, h, d, *_) in sorted(_MAP_PARTS.items(), key=lambda v: (v[0] in newer, v[0])):
         if item and item not in out:
             out[item] = (w, h, d)
     return out
@@ -349,7 +350,7 @@ HOME_NONE, HOME_HABITAT = 0, 1
 
 def home_of(common, i):
     """(type, habitat uid, island) of a resident's home record."""
-    h = ps.HOME_OFS + i * ps.HOME_SIZE
+    h = common.L.home + i * ps.HOME_SIZE
     d = common.data
     return d[h], struct.unpack_from('<H', d, h + 1)[0], d[h + 3]
 
@@ -366,7 +367,7 @@ def set_home(common, i, area, uid, xyz):
     """Make habitat `uid` on island `area` the home of resident i, standing at xyz."""
     if not common.villager_present(i):
         raise ValueError('That resident is not in this save')
-    h = ps.HOME_OFS + i * ps.HOME_SIZE
+    h = common.L.home + i * ps.HOME_SIZE
     d = common.data
     if d[h] not in (HOME_NONE, HOME_HABITAT):
         raise ValueError(f'{ps.name_of(ps.VILLAGER_NAMES, i, "This resident")} does not live in a habitat; '
@@ -688,7 +689,7 @@ def recompia_saves():
 
 def find_saves(extra_roots=(), defaults=True):
     """Every Pokopia save folder found in the default emulator locations (and inside extra_roots), newest first.
-    Returns dicts: folder, emulator, profile, saved (datetime), supported (bool)."""
+    Returns dicts: folder, emulator, profile, saved (datetime), supported (bool), game ('2.0.x', '3.0.0' or '')."""
     cands = []  # (folder, emulator, profile)
     for name in YUZU_FAMILY if defaults else ():
         for root in _data_roots(name):
@@ -721,7 +722,8 @@ def find_saves(extra_roots=(), defaults=True):
             continue
         mtime = os.path.getmtime(os.path.join(folder, 'G00', 'CMNDAT.BIN'))
         out.append(dict(folder=os.path.normpath(folder), emulator=emu, profile=profile,
-                        saved=datetime.datetime.fromtimestamp(mtime), supported=h[1] in ps.CMNDAT_FORMATS))
+                        saved=datetime.datetime.fromtimestamp(mtime), supported=h[1] in ps.LAYOUTS,
+                        game=ps.LAYOUTS[h[1]].game if h[1] in ps.LAYOUTS else ''))
     out.sort(key=lambda e: e['saved'], reverse=True)
     return out
 

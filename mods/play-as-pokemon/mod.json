@@ -1,7 +1,7 @@
 {
   "id": "play-as-pokemon",
   "name": "Play as Pokemon",
-  "version": "1.7.19",
+  "version": "1.9.3",
   "status": "experimental",
   "summary": "Play as any Pokémon and use its ability (fly, Grow, Burn, Water, Generate). Link Play: every player needs it.",
   "controls": [
@@ -30,13 +30,24 @@
       "Drop out of the air"
     ]
   ],
-  "known_issues": [],
-  "game_update": "2.0.0 (update 655360)",
+  "known_issues": [
+    "game 3.0.0 version not tested in an emulator yet"
+  ],
+  "game_update": "2.0.x and 3.0.0",
   "title_id": "0400A3A01EE4C000",
-  "build_id": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E",
+  "builds": [
+    {
+      "game": "3.0.0",
+      "build_id": "24B7F2793553D9D274609FDD0DB4B90F032C50DB"
+    },
+    {
+      "game": "2.0.x",
+      "build_id": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E"
+    }
+  ],
   "files": {
-    "exefs": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E.ips",
-    "cheats": "76A489F3BD3642FA.txt"
+    "exefs": "{build}.ips",
+    "cheats": "{short}.txt"
   },
   "replaces": [
     "Always Ditto",
@@ -51,7 +62,8 @@
     "default_value": 114,
     "any": {
       "label": "Any (choose while playing)",
-      "file": "76A489F3BD3642FA.any.txt"
-    }
+      "file": "{short}.any.txt"
+    },
+    "new_options": "forms_3.0.0.json"
   }
 }

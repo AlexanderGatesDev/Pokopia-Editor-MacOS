@@ -70,7 +70,8 @@ class WardrobePage(Page):
             bar.setTextVisible(False)
             bar.setFixedWidth(160)
             b = W.button(f'Unlock all {title.lower()}', T.G['unlock'],
-                         slot=lambda e=entries, t=title: self.unlock([i for i, _ in e if i], f'Unlock all {t.lower()}'))
+                         slot=lambda e=entries, t=title: self.unlock([i for i, _ in e if i and self.c.knows('wardrobe', i)],
+                                                                f'Unlock all {t.lower()}'))
             card.actions.addWidget(b)
             g = QGridLayout()
             g.setSpacing(8)
@@ -87,7 +88,7 @@ class WardrobePage(Page):
             lay.addWidget(card)
             self.cards[key], self.bars[key], self.group_btns[key] = card, bar, b
         allc = W.Card('Everything', '', T.G['star'])
-        self.all_btn = W.button('Unlock all', T.G['unlock'], lambda: self.unlock(ps.WARDROBE_IDS, 'Unlock all outfits & hairstyles'),
+        self.all_btn = W.button('Unlock all', T.G['unlock'], lambda: self.unlock(None, 'Unlock all outfits & hairstyles'),
                                 accent=True)
         allc.actions.addWidget(self.all_btn)
         allc.body.addWidget(W.bullets([
@@ -104,12 +105,14 @@ class WardrobePage(Page):
         if not c:
             return
         for key, title, entries, kind, _, _ in self.GROUPS:
+            entries = [e for e in entries if c.knows('wardrobe', e[0])]
             have = [i for i, _ in entries if c.wardrobe_available(i)]
             self.cards[key].set_subtitle(f'{len(have)} of {len(entries)} available')
             self.bars[key].setRange(0, len(entries))
             self.bars[key].setValue(len(have))
             self.group_btns[key].setEnabled(len(have) < len(entries))
         for (key, n), (i, name, t) in self.tiles.items():
+            t.setVisible(c.knows('wardrobe', i))
             default = i in ps.WARDROBE_DEFAULTS
             on = c.wardrobe_available(i)
             checked = ' Checked in game.' if i in ps.WARDROBE_CONFIRMED else ''
@@ -120,8 +123,8 @@ class WardrobePage(Page):
                 t.setCursor(Qt.ArrowCursor)
             else:
                 t.set_state(on, tip=f'{name} (item ID {i}): {"unlocked, click to remove" if on else "click to unlock"}.{checked}')
-        n, total = len(c.wardrobe_unlocked()), len(ps.WARDROBE_IDS)
-        self.allc.set_subtitle(f'{n} of {total} wardrobe entries set in the save')
+        n, total = len(c.wardrobe_unlocked()), len(c.wardrobe_ids())
+        self.allc.set_subtitle(f'{n} of {total} unlocked')
         self.all_btn.setEnabled(n < total)
 
     def unlock(self, ids, label):

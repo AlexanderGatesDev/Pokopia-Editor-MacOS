@@ -2,9 +2,10 @@
 
 Usage: py tools\\extract_item_tags.py ROMFS_DIR
 
-The game's item table is entry 983 of LD_C0_R.BIN (index in LI_C0_R.IDX): a 0x40-byte header, then one 68-byte record
-per item ID. Byte 57 is the collection group the game files the item under (1 main, 2 event, 3 Bubbly Basin) and
-byte 60 is set on items that need the Expansion Pass. Own finding, 2026-11-14; nothing is downloaded.
+The game's item table (tools/rom_tables.py) has a 0x40-byte header, then one record per item ID. Its group byte is the
+collection the game files the item under (1 main, 2 event, 3 Bubbly Basin, 4 Dazzling Decorations, 6 building parts)
+and its Expansion Pass byte is set on items that need it (1 = Bubbly Basin, 2 = Dazzling Decorations). Own finding,
+2026-11-14, 3.0.0 checked 2026-12-11; nothing is downloaded.
 """
 import os
 import struct
@@ -13,7 +14,6 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'item_tag.bin')
-ITEM_TABLE, HEADER, RECORD = 983, 0x40, 68
 BASE, DLC, EVENT = 0, 1, 2
 
 
@@ -45,12 +45,11 @@ def main():
     romfs = sys.argv[1]
     if not os.path.isfile(os.path.join(romfs, 'LI_C0_R.IDX')):
         sys.exit(f'No LI_C0_R.IDX in {romfs}; point this at the dumped romfs folder.')
-    table = read_entry(romfs, ITEM_TABLE)
-    count = (len(table) - HEADER) // RECORD
-    tags = bytearray(count)
-    for i in range(count):
-        r = table[HEADER + i * RECORD:HEADER + (i + 1) * RECORD]
-        tags[i] = DLC if r[57] == 3 or r[60] == 1 else EVENT if r[57] == 2 else BASE
+    import rom_tables as rt
+    recs, f = rt.items(romfs)
+    count = len(recs)
+    tags = bytearray(DLC if r[f['group']] in (3, 4) or r[f['dlc']] else EVENT if r[f['group']] == 2 else BASE
+                     for r in recs)
     with open(OUT, 'wb') as f:
         f.write(tags)
     print(f'{count} items -> {OUT}: {tags.count(DLC)} Expansion Pass, {tags.count(EVENT)} event')

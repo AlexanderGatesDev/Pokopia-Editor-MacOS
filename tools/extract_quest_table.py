@@ -2,12 +2,13 @@
 
 Usage: py tools\\extract_quest_table.py ROMFS_DIR [--check]
 
-Quest ids 0-1000 live in six LINKDATA tables (entries of LD_C0_R.BIN, index in LI_C0_R.IDX), each a 0x40-byte
+Quest ids 0-1000 live in six LINKDATA tables (entry numbers of 2.0.1; tools/rom_tables.py has the others), each a 0x40-byte
 header and 184-byte records. Record i of a table is quest base + i (own finding, 2026-11-25: the moves the
 records teach line up with the quests a player saw teach them):
 
   1206 Withered Wasteland   0-160     1204 Bleak Beach         160-320    1205 Rocky Ridges     320-480
   1210 Sparkling Skylands 480-640     1207 641-800 (painting)  640-800    1203 Bubbly Basin     800-1000
+  (3.0.0 only) Dazzling Decorations 1000-1200
 
 Each record holds 4 commands run when the quest completes (type bytes +0xA9..+0xAC, params at +0x0E + 16*slot) and
 4 run when it starts (types +0xB1..+0xB4, table 1203 +0xB3..+0xB6; params at +0x68 + 16*slot). A command is a
@@ -29,11 +30,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_item_tags import read_entry  # noqa: E402
+import rom_tables as rt  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'quests.json')
 HEADER, SIZE = 0x40, 184
-TABLES = ((1206, 0, 161), (1204, 160, 161), (1205, 320, 161), (1210, 480, 161), (1207, 640, 161), (1203, 800, 201))
+TABLES = (('quests_wasteland', 0, 161), ('quests_beach', 160, 161), ('quests_ridges', 320, 161),
+          ('quests_skylands', 480, 161), ('quests_other', 640, 161), ('quests_basin', 800, 201), ('quests_dlc2', 1000, 201))
 
 
 def commands(rec, types, params):
@@ -48,7 +51,7 @@ def commands(rec, types, params):
     return out
 
 
-REQUEST_KIND, REQUEST_TITLES, ITEM_TABLE, ITEM_NAMES = 1, 5195, 983, 4646
+REQUEST_KIND = 1
 
 
 def text_at(t, field):
@@ -63,14 +66,14 @@ def lines(name):
 
 class Titles:
     def __init__(self, romfs):
-        self.req = read_entry(romfs, REQUEST_TITLES)
-        self.items = read_entry(romfs, ITEM_TABLE)
-        self.names = read_entry(romfs, ITEM_NAMES)
+        self.req = read_entry(romfs, rt.entry(romfs, 'request_titles'))
+        self.items = rt.items(romfs)[0]
+        self.names = read_entry(romfs, rt.entry(romfs, 'item_names'))
         self.word = {'sklname': lines('skill.txt'), 'hatname': lines('habitat.txt'), 'cname': lines('villager.txt')}
         self.unknown = set()
 
     def item(self, i, plural):
-        row = struct.unpack_from('<H', self.items, HEADER + i * 68 + 34)[0]
+        row = struct.unpack_from('<H', self.items[i], 34)[0]
         field = HEADER + row * 32 + (8 if plural else 0)
         return text_at(self.names, field) if row and struct.unpack_from('<I', self.names, field)[0] else ''
 
@@ -107,11 +110,14 @@ class Titles:
 def build(romfs):
     titles = Titles(romfs)
     quests = {}
-    for entry, base, count in TABLES:
+    for name, base, count in TABLES:
+        entry = rt.entry(romfs, name)
+        if entry is None:
+            continue            # this game version has no such quests
         t = read_entry(romfs, entry)
         if struct.unpack_from('<I', t)[0] != count or len(t) < HEADER + count * SIZE:
             raise ValueError(f'table {entry} does not look like {count} x {SIZE} records; different game version?')
-        start_types = 0xB3 if entry == 1203 else 0xB1
+        start_types = 0xB3 if base >= 800 else 0xB1     # the Expansion Pass tables
         for i in range(1, count):
             rec = t[HEADER + i * SIZE:HEADER + (i + 1) * SIZE]
             if not any(rec):

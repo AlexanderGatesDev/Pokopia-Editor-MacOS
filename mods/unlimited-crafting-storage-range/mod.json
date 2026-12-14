@@ -1,16 +1,27 @@
 {
   "id": "unlimited-crafting-storage-range",
   "name": "Unlimited Crafting Storage Range",
-  "version": "1.1",
+  "version": "1.2",
   "status": "stable",
   "summary": "Crafting uses the items in all your storage and Portal Pods, wherever they are.",
   "controls": [],
-  "known_issues": [],
-  "game_update": "2.0.0 (update 655360)",
+  "known_issues": [
+    "game 3.0.0 version not tested in an emulator yet"
+  ],
+  "game_update": "2.0.x and 3.0.0",
   "title_id": "0400A3A01EE4C000",
-  "build_id": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E",
+  "builds": [
+    {
+      "game": "3.0.0",
+      "build_id": "24B7F2793553D9D274609FDD0DB4B90F032C50DB"
+    },
+    {
+      "game": "2.0.x",
+      "build_id": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E"
+    }
+  ],
   "files": {
-    "exefs": "76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E.ips"
+    "exefs": "{build}.ips"
   },
   "replaces": [
     "Craft from Storage"

@@ -18,8 +18,11 @@ class Mod:
         with open(os.path.join(folder, 'mod.json'), encoding='utf-8') as f:
             self.meta = json.load(f)
         m = self.meta
-        self.id, self.name, self.title_id, self.build_id = m['id'], m['name'], m['title_id'], m['build_id']
-        self.files = m['files']  # kind -> file name; kinds: exefs, cheats
+        self.id, self.name, self.title_id = m['id'], m['name'], m['title_id']
+        # One set of files per game version, all installed together: the system uses the files named after its game's build.
+        self.builds = {b['build_id']: b['game'] for b in m['builds']}  # build ID -> game version
+        self.kinds = m['files']  # kind -> file name with {build} / {short} (its first 16 digits); kinds: exefs, cheats
+        self.files = [(kind, build) for build in self.builds for kind in self.kinds]
         # Optional "replaces": names of older mods this one takes over from. They used the same file names and
         # the same button combos, so installing this mod removes their copies.
         self.replaces = m.get('replaces', [])
@@ -30,13 +33,20 @@ class Mod:
         # memory instead (pokopia_live sets it while the game runs). Its label maps to None in `options`.
         # Optional choice["experimental"]: label -> number for forms that are not Pokémon (story objects, Ditto's
         # move forms). They are only offered for the live transform, never as the installed option.
-        self.options, self.option, self.any_label, self.experimental = {}, None, None, {}
+        # Optional choice["new_options"]: more of both ("pokemon", "experimental"), which only game 3.0.0 has.
+        self.options, self.option, self.any_label, self.experimental, self.new = {}, None, None, {}, set()
         if self.choice:
             with open(os.path.join(folder, self.choice['options']), encoding='utf-8') as f:
                 numbers = json.load(f)  # label -> number
             if self.choice.get('experimental'):
                 with open(os.path.join(folder, self.choice['experimental']), encoding='utf-8') as f:
                     self.experimental = json.load(f)
+            if self.choice.get('new_options'):
+                with open(os.path.join(folder, self.choice['new_options']), encoding='utf-8') as f:
+                    more = json.load(f)
+                numbers = dict(sorted({**numbers, **more['pokemon']}.items(), key=lambda kv: kv[0].lower()))
+                self.experimental = dict(sorted({**self.experimental, **more['experimental']}.items(), key=lambda kv: kv[0].lower()))
+                self.new = {*more['pokemon'].values(), *more['experimental'].values()}
             if self.choice.get('any'):
                 self.any_label = self.choice['any']['label']
                 self.options[self.any_label] = None
@@ -48,19 +58,25 @@ class Mod:
         """label -> number, without the "any" option."""
         return {k: v for k, v in self.options.items() if v is not None}
 
-    def source(self, kind):
-        return os.path.join(self.folder, 'files', self.files[kind])
+    def file_name(self, file, pattern=None):
+        kind, build = file
+        return (pattern or self.kinds[kind]).format(build=build, short=build[:16])
+
+    def source(self, file, pattern=None):
+        return os.path.join(self.folder, 'files', self.file_name(file, pattern))
 
     def _token(self, value):
         return f'0000{value:04X}'
 
-    def content(self, kind):
-        """Bytes to install for one file, with the chosen option applied."""
+    def content(self, file):
+        """Bytes to install for one file (kind, build), with the chosen option applied."""
+        kind, build = file
         chosen = self.choice and kind == self.choice['file']
-        if chosen and self.any_label and self.option == self.any_label:
-            with open(os.path.join(self.folder, 'files', self.choice['any']['file']), 'rb') as f:
+        only_300 = self.options.get(self.option) in self.new and not self.builds[build].startswith('3.')
+        if chosen and self.any_label and (self.option == self.any_label or only_300):
+            with open(self.source(file, self.choice['any']['file']), 'rb') as f:
                 return f.read()
-        with open(self.source(kind), 'rb') as f:
+        with open(self.source(file), 'rb') as f:
             data = f.read()
         if chosen and self.options.get(self.option) is not None:
             old, new = self._token(self.choice['default_value']), self._token(self.options[self.option])
@@ -71,16 +87,22 @@ class Mod:
         """Label of the option an installed copy was written for, or None."""
         if not self.choice:
             return None
-        try:
-            with open(self.targets(load_dir)[self.choice['file']], 'rb') as f:
-                data = f.read()
-        except OSError:
+        targets, data = self.targets(load_dir), None
+        for build in self.builds:  # the newest game's file first: it has every option (mods before 1.9.0 had no file for it)
+            file = (self.choice['file'], build)
+            try:
+                with open(targets[file], 'rb') as f:
+                    data = f.read()
+                break
+            except OSError:
+                pass
+        if data is None:
             return None
         keep = self.option
         try:
             for label in self.options:
                 self.option = label
-                if self.content(self.choice['file']) == data:
+                if self.content(file) == data:
                     return label
         finally:
             self.option = keep
@@ -89,20 +111,22 @@ class Mod:
     def targets(self, root, layout='emulator'):
         """Destination path for each file, below `root` (an emulator load folder, or an SD card / folder)."""
         out = {}
-        for kind, fn in self.files.items():
+        for file in self.files:
+            kind, fn = file[0], self.file_name(file)
             if layout == 'emulator':
-                out[kind] = os.path.join(root, self.title_id, self.name, kind, fn)
+                out[file] = os.path.join(root, self.title_id, self.name, kind, fn)
             elif kind == 'exefs':
-                out[kind] = os.path.join(root, 'atmosphere', 'exefs_patches', self.name, fn)
+                out[file] = os.path.join(root, 'atmosphere', 'exefs_patches', self.name, fn)
             else:
-                out[kind] = os.path.join(root, 'atmosphere', 'contents', self.title_id, kind, fn)
+                out[file] = os.path.join(root, 'atmosphere', 'contents', self.title_id, kind, fn)
         return out
 
     def old_targets(self, root, layout='emulator'):
         """Paths where the mods named in "replaces" kept their files."""
         out = []
         for name in self.replaces:
-            for kind, fn in self.files.items():
+            for file in self.files:
+                kind, fn = file[0], self.file_name(file)
                 if layout == 'emulator':
                     out.append(os.path.join(root, self.title_id, name, kind, fn))
                 elif kind == 'exefs':  # on an SD card the cheat file path is shared, only the patch folder differs
@@ -126,22 +150,22 @@ class Mod:
         if self.old_installed(load_dir):
             return 'outdated'
         states = []
-        for kind, dst in self.targets(load_dir).items():
+        for file, dst in self.targets(load_dir).items():
             if not os.path.isfile(dst):
                 states.append('missing')
             else:
                 with open(dst, 'rb') as a:
-                    states.append('installed' if a.read() == self.content(kind) else 'outdated')
+                    states.append('installed' if a.read() == self.content(file) else 'outdated')
         if all(s == 'installed' for s in states):
             return 'installed'
         return 'missing' if all(s == 'missing' for s in states) else 'outdated'
 
     def write(self, root, layout='emulator'):
         written = []
-        for kind, dst in self.targets(root, layout).items():
+        for file, dst in self.targets(root, layout).items():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, 'wb') as f:
-                f.write(self.content(kind))
+                f.write(self.content(file))
             written.append(dst)
         self.remove_old(root, layout)
         return written
@@ -154,7 +178,7 @@ class Mod:
                 os.remove(dst)
                 removed.append(dst)
         mod_root = os.path.join(load_dir, self.title_id, self.name)
-        for d in (os.path.join(mod_root, k) for k in self.files):
+        for d in (os.path.join(mod_root, k) for k in self.kinds):
             _rmdir_if_empty(d)
         _rmdir_if_empty(mod_root)
         _rmdir_if_empty(os.path.join(load_dir, self.title_id))

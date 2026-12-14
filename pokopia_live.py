@@ -4,21 +4,34 @@ The emulator maps the game's memory into its own process in one block ("fastmem"
 host address = arena + game address. This module finds that block, checks that the mod's patch is loaded,
 and writes the same few values the mod's button-combo cheat writes. It never touches a save file.
 
-Offsets are for Pokopia 2.0.0, update 655360 (build 76A489F3BD3642FA), the build the mods are made for.
+Offsets per game version: BUILDS, the two builds the mods are made for.
 """
 import ctypes, hashlib, struct, subprocess, sys
 
 import pokopia_extras as px
 
-BUILD_ID = '76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E'
-HEAD_SHA256 = 'a8e03f9572c9688f55057ef2e8d8bd4c1faa36549c9dbe081ea8fdeb1f6effe7'  # first 0x100 bytes of main
-SELF_PTR = (0x3483AB8, 0x35618F0)  # main+a holds the game address of main+b: gives the game-side base of main
-PLAYER_PTR = 0x3561928             # player object = [[main + this] + 0x30]
-FORM = 0x3D14C00                   # u16 the patch reads: form to hold (0 = off)
-SELECTED = 0x3D14C06               # u16 the cheat reads: form its button combo turns you into
-POSITION = 0x3D14C1A               # u16 the cheat keeps: SELECTED's place in the A-Z list + 1 (0 = not in it)
-P_CURRENT, P_DESIRED = 0x5A44, 0x5A46
-P_STATE, P_ANIM, P_GO = 0x3788, 0x378A, 0x378C
+
+
+class Build:
+    """Where things are in one build of the game's main module (recompia/play-as-pokemon/src/layout.h has the same places)."""
+
+    def __init__(self, game, build_id, head, self_ptr, player_ptr, player, form, current, desired, state, anim, go):
+        self.game, self.build_id = game, build_id
+        self.head = head                # SHA-256 of the first 0x100 bytes of main
+        self.self_ptr = self_ptr        # main+a holds the game address of main+b: gives the game-side base of main
+        self.player_ptr, self.player = player_ptr, player  # player object = [[main + player_ptr] + player]
+        self.form = form                # u16 the patch reads: form to hold (0 = off)
+        self.selected = form + 6        # u16 the patch reads: form its button combo turns you into
+        self.current, self.desired, self.state, self.anim, self.go = current, desired, state, anim, go  # in the player
+
+
+BUILDS = [
+    Build('3.0.0', '24B7F2793553D9D274609FDD0DB4B90F032C50DB', '938f3297fdc5c843e3b7a7921087365372e2490e36a626a22589c871bfe0a370',
+          (0x35FA4C0, 0x36E3E38), 0x36E3E70, 0x38, 0x3E9DC00, 0x6874, 0x6876, 0x39A8, 0x39AA, 0x39AC),
+    Build('2.0.x', '76A489F3BD3642FA5E18BD83D32C98BACC5F7D0E', 'a8e03f9572c9688f55057ef2e8d8bd4c1faa36549c9dbe081ea8fdeb1f6effe7',
+          (0x3483AB8, 0x35618F0), 0x3561928, 0x30, 0x3D14C00, 0x5A44, 0x5A46, 0x3788, 0x378A, 0x378C),
+]
+BY_HEAD = {b.head: b for b in BUILDS}
 ANIM_TRANSFORM = 0x3B2
 HUMAN = 1
 
@@ -89,8 +102,9 @@ def ips_records(data):
 class Game:
     """A running, supported Pokopia inside one emulator process."""
 
-    def __init__(self, k, handle, pid, exe, arena, main):
+    def __init__(self, k, handle, pid, exe, arena, main, build):
         self.k, self.handle, self.pid, self.exe, self.arena, self.main = k, handle, pid, exe, arena, main
+        self.build = build
 
     def close(self):
         if self.handle:
@@ -119,7 +133,7 @@ class Game:
     # ---- state ----
     def alive(self):
         try:
-            return hashlib.sha256(self.read(self.main, 0x100)).hexdigest() == HEAD_SHA256
+            return hashlib.sha256(self.read(self.main, 0x100)).hexdigest() == self.build.head
         except LiveError:
             return False
 
@@ -129,19 +143,17 @@ class Game:
 
     def player(self):
         """Game address of the player object, or 0 before you are in the world."""
-        holder = self.u64(self.main + PLAYER_PTR)
-        return self.u64(holder + 0x30) if holder else 0
+        holder = self.u64(self.main + self.build.player_ptr)
+        return self.u64(holder + self.build.player) if holder else 0
 
     def form(self):
         """(form the mod is holding or 0, form the player is in right now or 0)."""
         p = self.player()
-        return self.u16(self.main + FORM), (self.u16(p + P_CURRENT) if p else 0)
+        return self.u16(self.main + self.build.form), (self.u16(p + self.build.current) if p else 0)
 
-    def select(self, form, position=0):
-        """Set the form the button combo turns you into. position: its place in the A-Z Pokémon list, from 1
-        (0 = not in the list); ZL + D-pad Left / Right go on from there."""
-        self.write(self.main + SELECTED, struct.pack('<H', form))
-        self.write(self.main + POSITION, struct.pack('<H', position))
+    def select(self, form):
+        """Set the form the button combo turns you into; ZL + D-pad Left / Right go on from its place in the A-Z list."""
+        self.write(self.main + self.build.selected, struct.pack('<H', form))
 
     def transform(self, form):
         """Turn the player into `form` now (0 = back to your character). Same writes as the button combos."""
@@ -149,11 +161,11 @@ class Game:
         if not p:
             raise LiveError('Load into the world first, then try again.')
         target = struct.pack('<H', form or HUMAN)
-        self.write(self.main + FORM, struct.pack('<H', form))
-        self.write(p + P_DESIRED, target)
-        self.write(p + P_ANIM, struct.pack('<H', ANIM_TRANSFORM))
-        self.write(p + P_STATE, target)
-        self.write(p + P_GO, b'\x01')
+        self.write(self.main + self.build.form, struct.pack('<H', form))
+        self.write(p + self.build.desired, target)
+        self.write(p + self.build.anim, struct.pack('<H', ANIM_TRANSFORM))
+        self.write(p + self.build.state, target)
+        self.write(p + self.build.go, b'\x01')
 
 
 def _attach(k, pid, exe):
@@ -166,11 +178,12 @@ def _attach(k, pid, exe):
         base, size = mbi.BaseAddress or 0, mbi.RegionSize
         if mbi.State == MEM_COMMIT and mbi.Type == MEM_MAPPED and size >= 0x100 \
                 and k.ReadProcessMemory(handle, base, head, 0x100, ctypes.byref(got)) and got.value == 0x100 \
-                and head.raw[:4] == b'\x01\0\0\0' and hashlib.sha256(head.raw).hexdigest() == HEAD_SHA256:
+                and head.raw[:4] == b'\x01\0\0\0' and hashlib.sha256(head.raw).hexdigest() in BY_HEAD:
+            build = BY_HEAD[hashlib.sha256(head.raw).hexdigest()]
             ptr = ctypes.create_string_buffer(8)
-            if k.ReadProcessMemory(handle, base + SELF_PTR[0], ptr, 8, ctypes.byref(got)) and got.value == 8:
-                main = struct.unpack('<Q', ptr.raw)[0] - SELF_PTR[1]
-                game = Game(k, handle, pid, exe, base - main, main)
+            if k.ReadProcessMemory(handle, base + build.self_ptr[0], ptr, 8, ctypes.byref(got)) and got.value == 8:
+                main = struct.unpack('<Q', ptr.raw)[0] - build.self_ptr[1]
+                game = Game(k, handle, pid, exe, base - main, main, build)
                 if main > 0 and game.alive():
                     return game
         addr = base + size
@@ -192,5 +205,5 @@ def connect():
         game = _attach(k, pid, exe)
         if game:
             return game
-    raise LiveError('An emulator is running, but Pokopia 2.0.0 (update 655360) was not found in it. '
+    raise LiveError('An emulator is running, but Pokopia 2.0.x (update 655360) or 3.0.0 was not found in it. '
                     'Start the game first. Emulators other than the Yuzu family are not supported.')

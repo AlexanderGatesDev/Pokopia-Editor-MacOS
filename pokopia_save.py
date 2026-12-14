@@ -1,29 +1,71 @@
-"""Pokopia save format core (CMNDAT.BIN).
+"""Pokopia save format core (CMNDAT.BIN of game 2.0.x and 3.0.0).
 
 Format notes (verified against a real save):
   * Every .BIN except S00/SYDAT.BIN is: header + zlib stream.
     - 0x00 u32 magic 0x31227687
-    - 0x04 u32 version (see CMNDAT_FORMATS)
+    - 0x04 u32 version (CMNDAT: 2.0.x = 0x0200017D, 3.0.0 = 0x02000258)
     - 0x08 u32 0x00040001
     - 0x10 u32 active length = header size + compressed size
       (bytes after that are leftover padding and are ignored by the game)
     - CMNDAT header size is 0x130. No extra checksum: integrity is the zlib
       Adler-32, which zlib recomputes on every write.
-    * Each supported version has an exact decompressed size.
+  * Decompressed CMNDAT is exactly 0x470CED bytes in 2.0.x and 0x47BAA5 in 3.0.0. An update moves nearly everything
+    in it: the places are in LAYOUTS, picked by the file's version. The game ships a directory of every field
+    (offset + name hash) for each version it can read (LINKDATA 12293 for 2.0.x, 12891 for 3.0.0), and the 3.0.0
+    places come from lining the two up by hash (own finding, 2026-12-11).
 
 Fields marked "own finding" below were located by comparing
 G00 with B00 in a real save and are only ever READ, except where noted "advanced".
 """
 import os, shutil, struct, sys, zlib, hashlib, datetime, json
-from dataclasses import dataclass
 
 MAGIC = 0x31227687
-VERSION = 0x0200017D
-VERSION_3 = 0x02000258
 HEADER_SIZE = 0x130
-DATA_SIZE = 0x470CED
-NAME_OFS, NAME_SIZE, NAME_COUNT = 0x46E0E5, 25, 9
-INV_OFS, INV_COUNT, INV_MAIN, ITEM_SIZE = 0x46ECEA, 130, 120, 5
+NAME_SIZE = 25
+INV_COUNT, INV_MAIN, ITEM_SIZE = 130, 120, 5
+
+
+class Layout:
+    """Where things are in the CMNDAT of one game version."""
+
+    def __init__(self, game, version, **places):
+        self.game, self.version = game, version
+        self.__dict__.update(places)
+
+    @property
+    def skill_wheel(self):
+        return self.ability + SKILL_COUNT * SKILL_SIZE
+
+    def quest(self, q):
+        """Quests 801-1000 (Bubbly Basin) and 1001-1200 (Dazzling Decorations) have their own blocks, found in the
+        game's own quest-state code (main+0x5D85C0 in 2.0.x, main+0x6473F0 in 3.0.0); the rest are one array."""
+        if 801 <= q <= 1000:
+            return self.quests_dlc1 + 2 * (q - 800)
+        if 1001 <= q <= 1200:
+            return self.quests_dlc2 + 2 * (q - 1000)
+        return self.quests + 2 * q
+
+
+V201 = Layout(
+    '2.0.x', 0x0200017D, size=0x470CED,
+    name=0x46E0E5, name_count=8,            # English first; the Japanese name is in the 25 bytes before it
+    inventory=0x46ECEA, home=0x79824, ability=0x405047, flags=0x220F04,
+    emotes=0x40524F, emote_count=128, emote_wheel=0x4052CF,
+    playtime=0x223269, catalog=0x402ED9, catalog_count=4600,
+    dex=0x426EFF, habitat=0x4256FF, recipe=0x3FCB4C, cooking=0x3FEE74, photoop=0x467E5E,
+    coins=0x46D080, record=0x4670BC, artifact=0x4671E8,
+    quests=0x221F5C, quests_dlc1=0x22275C, quest_count=1001, accessories=None)
+V300 = Layout(
+    '3.0.0', 0x02000258, size=0x47BAA5,
+    name=0x478A9A, name_count=9,
+    inventory=0x479AA2, home=0x79824, ability=0x40F911, flags=0x227DEA,
+    emotes=0x40FB19, emote_count=255, emote_wheel=0x40FC18,
+    playtime=0x22A56C, catalog=0x40D22B, catalog_count=6000,
+    dex=0x431848, habitat=0x430048, recipe=0x406E9E, cooking=0x4091C6, photoop=0x4727A7,
+    coins=0x477A35, record=0x471A05, artifact=0x471B31,
+    quests=0x228E42, quests_dlc1=0x229642, quests_dlc2=0x229842, quest_count=1201, accessories=0x221346)
+LAYOUTS = {lay.version: lay for lay in (V201, V300)}
+NEWEST = V300
 ITEM_MASK = 0x1FFF
 # Paint on a bag item (own finding, 2026-11-30, from the game's item-key code at main+0x695C80 and main+0x679680):
 # the slot's u32 is item id (13 bits) | paint (8 bits) << 13 | part 2 colour (5 bits) << 21 | part 3 colour << 26.
@@ -39,48 +81,46 @@ PAINT_COLORS = {   # number: (name as on the paint balloon, swatch)
     17: ('gray', '#8c8c94'), 18: ('pink', '#f48ac8'),
 }
 VIL_COUNT, VIL_SIZE = 1050, 374
-HOME_OFS, HOME_SIZE = 0x79824, 21
-ABIL_OFS = 0x405047
-FLAGS_OFS = 0x220F04
+HOME_SIZE = 21
 FLAG_COUNT = 250
 FRIENDSHIP_MAX = 170
 PUBLIC_SKILLS = [1, 2, 3, 4, 5, 6, 10, 11, 12, 13]
 WHEEL_SKILLS = [1, 2, 3, 4, 5, 6, 12, 13]
 
 SKILL_COUNT, SKILL_SIZE = 64, 8
-SKILL_WHEEL_OFS, SKILL_WHEEL_COUNT = ABIL_OFS + SKILL_COUNT * SKILL_SIZE, 8
-REACT_OFS, REACT_COUNT = SKILL_WHEEL_OFS + SKILL_WHEEL_COUNT, 128
-REACT_WHEEL_OFS, REACT_WHEEL_COUNT = REACT_OFS + REACT_COUNT, 24
-REACT_PUBLIC_MAX = 100
+SKILL_WHEEL_COUNT = 8
+REACT_WHEEL_COUNT = 24
+REACT_PUBLIC_MAX = 130
 
 # own findings (read only)
-PLAYTIME_OFS = 0x223269          # f64 seconds played
 VIL_MET_PLAYTIME = 0x1B          # f32 play-time seconds when the resident joined
 VIL_MET_DATE = 0x16A             # 6 x u16: year, month, day, hour, minute, second
 
-# Own finding, confirmed in game 2026-11-11: one byte per item ID ("obtained" catalog). Normal items
+# Own finding, confirmed in game 2026-11-11: one byte per item ID ("obtained" catalog, Layout.catalog). Normal items
 # use 0x43; outfits and hairstyles are item IDs with no name in the item list and the game marks
-# them owned with 1. Setting every one of these to 1 unlocked all 27 outfits plus extra hairstyles.
-CATALOG_OFS = 0x402ED9
-WARDROBE_IDS = list(range(2389, 2434)) + list(range(2439, 2446)) + list(range(2452, 2501))
+# them owned with 1. These are the IDs the game's item table files as outfits (2400-2429) and hairstyles (2460-2476);
+# their neighbours stay out, because 3.0.0 turned many of those into ordinary items (stickers, lovely flowers...).
+WARDROBE_IDS = list(range(2400, 2430)) + list(range(2460, 2477))
 WARDROBE_OWNED = 1
-# IDs follow the order the game's mirror lists them (own finding, 2026-11-11).
-# Outfits: 2397 + position, confirmed in game at 2400, 2403, 2404, 2407, 2411, 2421.
-OUTFITS = [(2397 + n, name) for n, name in enumerate([
+# IDs follow the order the game's mirror lists them (own finding, 2026-11-11), which is the game's outfit name list.
+# Outfits: confirmed in game at 2400, 2403, 2404, 2407, 2411, 2421. No ID = there from the start.
+OUTFITS = [(2397 + n if n > 2 else None, name) for n, name in enumerate([
     'Familiar 1', 'Familiar 2', 'Pokémon Center', 'Team Rocket', 'Rock-solid', 'Ranger', 'Ninja',
     'Psychic Master', 'Black Belt', 'Sailor', 'Super Nerd', 'Roughneck', 'Bird Keeper', 'Red', 'Fresh',
     'Cool', 'Rascal', 'Cozy', 'Sporty', 'Chic', 'Professor', 'Sightseer', 'Mermaid', 'Preschooler',
-    'Rad', 'Cheerful', 'Triathlete'], 1)]   # last five are Expansion Pass (Bubbly Basin) outfits; Rad/Cheerful/Triathlete IDs come from the ROM item table
+    'Rad', 'Cheerful', 'Triathlete',   # Mermaid to Triathlete: Bubbly Basin; Rad/Cheerful/Triathlete IDs come from the ROM item table
+    'Calm', 'Serene', 'Graceful', 'Beatdown', 'Interviewer'], 1)]   # new in 3.0.0
 # Hairstyles: mirror order, Shaved is a default with no ID found. Confirmed in game at 2461 Parted,
-# 2463 Mermaid, 2472 Side tails; 2459 showed nothing new (Locs is a default). The rest follow the order.
-HAIRSTYLES = list(zip(range(2454, 2461), ['Short', 'Pigtails', 'Buns', 'Two-block cut', 'Braided pigtails',
-                                          'Locs', 'Curly'])) + [(None, 'Shaved')] + \
-    list(zip(range(2461, 2473), ['Parted', 'Fluffy', 'Mermaid', 'Winged pigtails', 'Sideswept', 'Simple',
-                                 'Long bangs', 'Long', 'Crested', 'Ponytail', 'Messy short', 'Side tails']))
+# 2463 Mermaid, 2472 Side tails. The rest follow the order.
+HAIRSTYLES = [(None, n) for n in ('Short', 'Pigtails', 'Buns', 'Two-block cut', 'Braided pigtails', 'Locs')] + \
+    [(2460, 'Curly'), (None, 'Shaved')] + \
+    list(zip(range(2461, 2477), ['Parted', 'Fluffy', 'Mermaid', 'Winged pigtails', 'Sideswept', 'Simple',
+                                 'Long bangs', 'Long', 'Crested', 'Ponytail', 'Messy short', 'Side tails',
+                                 'Blunt-bang bob', 'Sideswept ponytail', 'Half-up pigtails', 'Undercut pigtails']))
 # available without being stored as owned (Familiar 1/2 and the starting hairstyles)
-WARDROBE_DEFAULTS = {2398, 2399, 2454, 2455, 2456, 2457, 2458, 2459, None}
+WARDROBE_DEFAULTS = {None}
 WARDROBE_CONFIRMED = {2400, 2403, 2404, 2407, 2411, 2414, 2421, 2460, 2461, 2463, 2466, 2472}
-KNOWN_WARDROBE = {i: f'{n} outfit' for i, n in OUTFITS}
+KNOWN_WARDROBE = {i: f'{n} outfit' for i, n in OUTFITS if i}
 KNOWN_WARDROBE.update({i: f'{n} hairstyle' for i, n in HAIRSTYLES if i})
 
 
@@ -112,7 +152,7 @@ FLAG_SOURCES = {
     'guess': ('Best guess', "Most likely meaning from the game's code and data; unconfirmed."),
 }
 FLAG_GROUPS = ['Moves & travel', 'Specialties', 'Food & cooking', 'Bag & upgrades', 'Poké Center & PC',
-               'Crafting & painting', 'Pokémon comfort info', 'Areas & story', 'Game & menus']
+               'Crafting & painting', 'Pokémon comfort info', 'Areas & story', 'Dazzling Decorations', 'Game & menus']
 FLAG_INFO = {
     54: ('Liquid absorption (Water Gun)', 'Moves & travel', 'game'),
     56: ('Surf permission', 'Moves & travel', 'game'),
@@ -182,9 +222,31 @@ FLAG_INFO = {
     76: ('Pause menu unlocked', 'Game & menus', 'guess'),
     19: ('Game treats it as on whatever the save says', 'Game & menus', 'data'),
     142: ('Never set by the game (cut feature?)', 'Game & menus', 'data'),
+    161: ('Drone camera bought', 'Bag & upgrades', 'data'),
+    179: ('Item-search upgrade bought', 'Bag & upgrades', 'data'),
+    167: ('Dazzling Decorations started', 'Dazzling Decorations', 'data'),
+    183: ('"Accessory time!" done', 'Dazzling Decorations', 'data'),
+    164: ('Accessory shop habitat done', 'Dazzling Decorations', 'data'),
+    178: ('Accessory shop habitat done', 'Dazzling Decorations', 'data'),
+    182: ('Accessory shop habitat done', 'Dazzling Decorations', 'data'),
+    163: ('"Find Galcremie’s friends!" done', 'Dazzling Decorations', 'data'),
+    175: ('100-point trendy pic done', 'Dazzling Decorations', 'data'),
+    165: ('"Show a trendy pic to the professor!" done', 'Dazzling Decorations', 'data'),
+    176: ('"Snap a highlight reel photo!" started', 'Dazzling Decorations', 'data'),
+    177: ('"Snap a highlight reel photo!" done', 'Dazzling Decorations', 'data'),
+    170: ('"Make sweet decorated toast!" done', 'Dazzling Decorations', 'data'),
+    169: ('"Show off a Poké Toy!" done', 'Dazzling Decorations', 'data'),
+    160: ('"Show off a Poké Toy!" follow-up done', 'Dazzling Decorations', 'data'),
+    168: ('"Coordinate a Pokémon’s look!" started', 'Dazzling Decorations', 'data'),
+    171: ('"Coordinate a Pokémon’s look!" done', 'Dazzling Decorations', 'data'),
+    172: ('"Coordinate the professor’s look!" follow-up done', 'Dazzling Decorations', 'data'),
+    166: ('Galcremie’s story done in Withered Wasteland', 'Dazzling Decorations', 'data'),
+    174: ('Galcremie’s story done in Withered Wasteland', 'Dazzling Decorations', 'data'),
+    181: ('Galcremie’s story done in Withered Wasteland', 'Dazzling Decorations', 'data'),
 }
-# flags 160-249 are never read or set anywhere in the game (docs/function-flags-research.md)
-FLAG_UNUSED_FROM = 160
+# flags 160-249 are never read or set anywhere in 2.0.x (docs/function-flags-research.md); the quests of 3.0.0 set
+# flags up to 183
+FLAG_UNUSED_FROM = 184
 # plain labels for the CLI and the save report
 KNOWN_FLAGS = {i: lab + (' (unconfirmed)' if src == 'guess' else '') for i, (lab, _, src) in FLAG_INFO.items()}
 # key -> (label, flags it sets, key that must be on first).
@@ -209,7 +271,10 @@ UPGRADES = {
     'pcappraisal': ('PC appraisal', (114,), 'pc'),
     'pcenv': ('PC environment level', (133,), 'pc'),
     'pclink': ('PC Link Play', (28,), 'pc'),
+    'drone': ('Drone camera', (161,), None),
+    'itemsearch': ('Item-search upgrade', (179,), None),
 }
+UPGRADES_300 = {'drone', 'itemsearch'}      # only game 3.0.0 knows these (shop rows of items 2110 and 3969, events 165/167)
 # key -> (label, flags to set, required learned move, required other extra)
 EXTRAS = {
     'absorb': ('Liquid Absorption', (54,), 3, None),
@@ -251,7 +316,7 @@ PUBLIC_REACTIONS = [i for i in range(1, min(REACT_PUBLIC_MAX + 1, len(REACTION_N
 # ID block and Bubbly Basin Pokémon in 554-607 (inferred from the blocks, not a per-Pokémon flag).
 TAG_DLC, TAG_EVENT = 1, 2
 TAG_LABEL = {TAG_DLC: 'DLC', TAG_EVENT: 'Event'}
-TAG_LONG = {TAG_DLC: 'Expansion Pass (Bubbly Basin)', TAG_EVENT: 'Limited-time event'}
+TAG_LONG = {TAG_DLC: 'Expansion Pass', TAG_EVENT: 'Limited-time event'}
 TAG_COLOR = {TAG_DLC: '#3b9ddd', TAG_EVENT: '#e08a2e'}
 try:
     with open(os.path.join(HERE, 'data', 'item_tag.bin'), 'rb') as _f:
@@ -259,7 +324,8 @@ try:
 except OSError:
     ITEM_TAGS = b''
 WARDROBE_DLC = {2420, 2421, 2422, 2423, 2424,     # Mermaid, Preschooler, Rad, Cheerful, Triathlete outfits
-                2468, 2469, 2470, 2471, 2472}     # Long, Crested, Ponytail, Messy short, Side tails hairstyles
+                2468, 2469, 2470, 2471, 2472,     # Long, Crested, Ponytail, Messy short, Side tails hairstyles
+                2425, 2426, 2427, 2428, 2429, 2473, 2474, 2475, 2476}     # the ones that came with Dazzling Decorations
 
 
 def _u16_table(name):
@@ -275,20 +341,21 @@ def _u16_table(name):
 # first published by PokoHex (SaveLayout / Catalogue) and checked against a real 2.0.x save: every non-public index
 # is zero and the states match the in-game progress. Pokédex, habitats and crafting recipes confirmed in game
 # 2026-11-15. The index tables in data/ are built from the game files by tools/extract_catalog_tables.py.
-DEX_OFS, DEX_COUNT = 0x426EFF, 1024               # 1 byte per dex slot: bit 3 seen, bits 0+1 registered
-HABITAT_OFS, HABITAT_COUNT, HABITAT_SIZE = 0x4256FF, 512, 12   # byte 0: bit 0 discovered, bit 1 built
-RECIPE_OFS, RECIPE_COUNT, RECIPE_SIZE = 0x3FCB4C, 1500, 6      # u16 +2 learned order, byte +4 bit 1 learned
-COOK_OFS, COOK_COUNT = 0x3FEE74, 101              # 1 byte per cooking-table row, bit 0 known
-PHOTO_STYLE_OFS, FRAME_COUNT, FILTER_COUNT = 0x467E5E + 128, 64, 16   # 1 byte each, bit 0 unlocked; index 0 = none
-COINS_OFS, COINS_MAX = 0x46D080, 999999           # i32 Life Coins
+# The places are in LAYOUTS.
+DEX_COUNT = 1024                                  # 1 byte per dex slot: bit 3 seen, bits 0+1 registered
+HABITAT_COUNT, HABITAT_SIZE = 512, 12             # byte 0: bit 0 discovered, bit 1 built
+RECIPE_COUNT, RECIPE_SIZE = 1500, 6               # u16 +2 learned order, byte +4 bit 1 learned
+COOK_COUNT = 101                                  # 1 byte per cooking-table row, bit 0 known
+COINS_MAX = 999999                                # i32 Life Coins
 # Own findings (2026-11-15, from a save the user made right after finding two artifacts in game): Human Records and
 # Ancient Artifacts are two byte arrays side by side, 300 entries each. Records are indexed by record number (the item
 # table's sub-index of a record item), artifacts by the row of the game's artifact table. 1 = found; the game adds
 # bit 1 (value 3) while the entry still carries its 'new' mark.
 # The state/date arrays at 0x2208DF / 0x21A0B6 are something else (not records): never write them.
-RECORD_OFS, RECORD_COUNT = 0x4670BC, 182
-ARTIFACT_OFS, ARTIFACT_ROWS = 0x4671E8, 300
-PHOTOOP_OFS, PHOTOOP_COUNT = 0x467E5E, 128        # Highlight Reel: 1 byte per photo op, bit 0 completed
+RECORD_COUNT = ARTIFACT_ROWS = 300
+# Highlight Reel: 1 byte per photo op, bit 0 completed. Photo frames and filters follow it: 1 byte each, bit 0
+# unlocked; index 0 = none
+PHOTOOP_COUNT, FRAME_COUNT, FILTER_COUNT = 128, 64, 16
 CATALOG_OBTAINED = 0x43                           # catalog byte the game writes for a normal item
 RECORD_ITEM = _u16_table('catalog_records.bin')   # record number -> item ID with its name (0 = no item)
 _ART = _u16_table('catalog_artifacts.bin')        # pairs: item ID, section | group << 8
@@ -355,11 +422,10 @@ COLLECTION_INFO = {
 }
 
 
-# Quests. Own finding, checked against the game's quest tables 2026-11-25 (not edited in game yet): one u16 state per
-# quest id at QUEST_OFS + 2 * id. The game's states: 1 not started, 2 seen only briefly in older saves (taken here as
-# "unlocked"), 3 in progress, 4 done. A user, MrGrangerplays, first reported the offset and names for the Wasteland.
+# Quests. Own finding, checked against the game's quest tables 2026-11-25 (not edited in game yet): two bytes per
+# quest at Layout.quest(id): the state, then a byte whose bit 0 the game sets when the quest is ready to move on. The
+# game's states: 1 not started, 2 seen only briefly in older saves (taken here as "unlocked"), 3 in progress, 4 done. A user, MrGrangerplays, first reported the offset and names for the Wasteland.
 # data/quests.json (tools/extract_quest_table.py) holds what each quest does when it starts and when it is done.
-QUEST_OFS, QUEST_COUNT = 0x221F5C, 1001
 QUEST_NOT_STARTED, QUEST_UNLOCKED, QUEST_ACTIVE, QUEST_DONE = 1, 2, 3, 4
 QUEST_STATES = {QUEST_NOT_STARTED: 'Not started', QUEST_UNLOCKED: 'Unlocked', QUEST_ACTIVE: 'In progress',
                 QUEST_DONE: 'Done'}
@@ -368,7 +434,8 @@ QUEST_AREAS = [(1, 160, AREA_NAMES[1] if len(AREA_NAMES) > 1 else 'Area 1'),
                (321, 480, AREA_NAMES[3] if len(AREA_NAMES) > 3 else 'Area 3'),
                (481, 640, AREA_NAMES[4] if len(AREA_NAMES) > 4 else 'Area 4'),
                (641, 800, 'Other quests'),
-               (801, 1000, AREA_NAMES[5] if len(AREA_NAMES) > 5 else 'Area 5')]
+               (801, 1000, AREA_NAMES[5] if len(AREA_NAMES) > 5 else 'Area 5'),
+               (1001, 1200, 'Dazzling Decorations')]
 # command types the editor can carry out itself; every other type changes the world or runs a game event
 QCMD_FLAGS, QCMD_MOVE, QCMD_RECIPE, QCMD_FLAG = 1, 2, 3, 0x19
 
@@ -382,7 +449,30 @@ def _json(name):
 
 
 QUESTS = {int(k): v for k, v in _json('quests.json').items()}
+# kind -> what game 3.0.0 has and 2.0.x does not (data/new_in_3.0.0.json, from both versions' game files). A 2.0.x save
+# is not offered these.
+NEW_IN_300 = {k: frozenset(v) for k, v in _json('new_in_3.0.0.json').items()}
 QUEST_NAMES = {int(k): v for k, v in _json('quest_names.json').get('names', {}).items()}
+
+
+# What a resident wears (new in 3.0.0, own finding 2026-12-11): eight slots, each a byte pair (accessory number, colour),
+# then a flag byte per slot. Which body part a slot is depends on the Pokémon (data/accessories.json, made by
+# tools/extract_accessories.py; the rules are the game's own, main+0x3E3380 and main+0x43F5F0 in 3.0.0).
+ACCESSORY_SLOTS, ACCESSORY_SIZE = 8, 24
+_ACC = _json('accessories.json')
+BODY_PARTS = {int(k): tuple(v) for k, v in _ACC.get('parts', {}).items()}      # body part -> (group, name)
+ACCESSORIES = {int(k): (v[0], frozenset(v[1])) for k, v in _ACC.get('items', {}).items()}   # -> (item ID, groups)
+ACCESSORY_PARTS = {int(k): v for k, v in _ACC.get('residents', {}).items()}    # resident -> body part of each slot
+PART_NAMES = {'Somewhere distinct': 'Other spot'}
+
+
+def body_part_name(part):
+    name = BODY_PARTS.get(part, (0, ''))[1]
+    return PART_NAMES.get(name, name) or 'Other spot'
+
+
+def accessory_name(n):
+    return item_name(ACCESSORIES[n][0]) if n in ACCESSORIES else f'Accessory {n}'
 
 
 def quest_area(q):
@@ -470,7 +560,9 @@ def item_tag(i):
 
 
 def villager_tag(i):
-    return TAG_DLC if 554 <= i <= 607 else TAG_EVENT if 505 <= i <= 527 else 0
+    if i in (221, 588, 589):        # Delibird; Swirlix and Slurpuff
+        return TAG_EVENT
+    return TAG_DLC if 554 <= i <= 607 or 613 <= i <= 644 else TAG_EVENT if 505 <= i <= 527 else 0
 
 
 def name_of(lst, i, prefix):
@@ -524,50 +616,6 @@ class FormatError(Exception):
     pass
 
 
-@dataclass(frozen=True)
-class CommonLayout:
-    game: str
-    size: int
-    name: int = NAME_OFS
-    bag: int = INV_OFS
-    coins: int = COINS_OFS
-    playtime: int = PLAYTIME_OFS
-    flags: int = FLAGS_OFS
-    quests: int = QUEST_OFS
-    skills: int = ABIL_OFS
-    reaction_wheel: int = REACT_WHEEL_OFS
-    catalog: int = CATALOG_OFS
-    recipes: int = RECIPE_OFS
-    cooking: int = COOK_OFS
-    habitats: int = HABITAT_OFS
-    dex: int = DEX_OFS
-    records: int = RECORD_OFS
-    artifacts: int = ARTIFACT_OFS
-    photo_ops: int = PHOTOOP_OFS
-
-    @property
-    def skill_wheel(self):
-        return self.skills + SKILL_COUNT * SKILL_SIZE
-
-    @property
-    def reactions(self):
-        return self.skill_wheel + SKILL_WHEEL_COUNT
-
-    @property
-    def photo_styles(self):
-        return self.photo_ops + PHOTOOP_COUNT
-
-
-CMNDAT_FORMATS = {
-    VERSION: CommonLayout('2.0.x', DATA_SIZE),
-    VERSION_3: CommonLayout('3.0.0', 0x47BAA5, name=0x478A9A, bag=0x479AA2, coins=0x477A35,
-                            playtime=0x22A56C, flags=0x227DEA, quests=0x228E42, skills=0x40F911,
-                            reaction_wheel=0x40FC18, catalog=0x40D22B, recipes=0x406E9E,
-                            cooking=0x4091C6, habitats=0x430048, dex=0x431848, records=0x471A05,
-                            artifacts=0x471B31, photo_ops=0x4727A7),
-}
-
-
 class CommonSave:
     def __init__(self, path):
         self.path = path
@@ -579,10 +627,11 @@ class CommonSave:
         magic, ver, v8 = struct.unpack_from('<III', o, 0)
         if magic != MAGIC:
             raise FormatError(f'Bad magic {magic:#x}')
-        if ver not in CMNDAT_FORMATS:
-            raise FormatError(f'Unsupported CMNDAT version {ver:#010x}. Refusing to edit.')
-        self.version = ver
-        self.layout = CMNDAT_FORMATS[ver]
+        if ver not in LAYOUTS:
+            raise FormatError(f'This save is from another game version (save version {ver:#010x}; supported: '
+                              + ', '.join(f'{v:#010x} for Pokopia {lay.game}' for v, lay in LAYOUTS.items())
+                              + '). Refusing to edit.')
+        self.L = LAYOUTS[ver]
         if v8 != 0x40001:
             raise FormatError(f'Unexpected header field {v8:#x}')
         length = struct.unpack_from('<I', o, 0x10)[0]
@@ -595,9 +644,8 @@ class CommonSave:
             raise FormatError(f'zlib error: {e}')
         if not d.eof or d.unused_data:
             raise FormatError('zlib stream does not end exactly at the length field')
-        expected = self.layout.size
-        if len(raw) != expected:
-            raise FormatError(f'Decompressed size {len(raw)} != expected {expected}')
+        if len(raw) != self.L.size:
+            raise FormatError(f'Decompressed size {len(raw)} != expected {self.L.size}')
         self.orig_data = raw
         self.data = bytearray(raw)
         self._shadow = bytearray(raw)
@@ -605,16 +653,15 @@ class CommonSave:
         self.player_name  # validate
 
     @classmethod
-    def from_data(cls, raw):
+    def from_data(cls, raw, layout=None):
         """A file-less view over decompressed data (for comparisons)."""
+        if layout is None:
+            layout = next((known for known in LAYOUTS.values() if known.size == len(raw)), None)
+        if layout is None or layout.size != len(raw):
+            raise FormatError(f'Unexpected decompressed CMNDAT size {len(raw)}')
         self = cls.__new__(cls)
         self.path = self.original = None
-        for version, layout in CMNDAT_FORMATS.items():
-            if len(raw) == layout.size:
-                self.version, self.layout = version, layout
-                break
-        else:
-            raise FormatError(f'Unknown decompressed CMNDAT size {len(raw)}')
+        self.L = layout
         self.orig_data = bytes(raw)
         self.data = bytearray(raw)
         self._shadow = bytearray(raw)
@@ -623,7 +670,36 @@ class CommonSave:
 
     def pending_changes(self):
         """What the edits made so far change, as readable lines."""
-        return describe_changes(CommonSave.from_data(self.orig_data), self)
+        return describe_changes(CommonSave.from_data(self.orig_data, self.L), self)
+
+    @property
+    def layout(self):
+        return self.L
+
+    @property
+    def version(self):
+        return self.L.version
+
+    # ---------- what this save's game version has ----------
+    def knows(self, kind, i):
+        """False for something game 3.0.0 added when this save is older (kinds: those of data/new_in_3.0.0.json)."""
+        return self.L is not V201 or i not in NEW_IN_300.get(kind, ())
+
+    def entries(self, kind):
+        """[(id, name)] of a collection, without what this save's game version does not have."""
+        return [(i, n) for i, n in COLLECTION[kind] if self.knows(kind, i)]
+
+    def cook_rows(self, dish):
+        return [r for r in COOK_ROWS[dish] if self.knows('cook_row', r)]
+
+    def emote_ids(self):
+        return [i for i in PUBLIC_REACTIONS if self.knows('reaction', i)]
+
+    def wardrobe_ids(self):
+        return [i for i in WARDROBE_IDS if self.knows('wardrobe', i)]
+
+    def quest_ids(self):
+        return [q for q in QUESTS if q < self.L.quest_count]
 
     # ---------- generic ----------
     @property
@@ -694,11 +770,11 @@ class CommonSave:
 
     @property
     def player_name(self):
-        for i in range(NAME_COUNT):
-            ofs = self.layout.name + i * NAME_SIZE
+        for i in range(self.L.name_count):
+            ofs = self.L.name + i * NAME_SIZE
             if self.data[ofs]:
                 return self._read_name(ofs)
-        return self._read_name(self.layout.name)
+        return self._read_name(self.L.name)
 
     @player_name.setter
     def player_name(self, value):
@@ -708,20 +784,20 @@ class CommonSave:
         if len(b) >= NAME_SIZE:
             raise ValueError(f'Name must be at most {NAME_SIZE - 1} UTF-8 bytes')
         old = self.player_name
-        for i in range(NAME_COUNT):
-            ofs = self.layout.name + i * NAME_SIZE
+        for i in range(self.L.name_count):
+            ofs = self.L.name + i * NAME_SIZE
             if self._read_name(ofs) == old:
                 self.data[ofs:ofs + NAME_SIZE] = b.ljust(NAME_SIZE, b'\0')
 
     @property
     def play_seconds(self):
         """Own finding, read only. Returns None if the value does not look like a play time."""
-        v = struct.unpack_from('<d', self.data, self.layout.playtime)[0]
+        v = struct.unpack_from('<d', self.data, self.L.playtime)[0]
         return v if 0 <= v < 3.6e7 else None
 
     # ---------- inventory ----------
     def get_slot(self, i):
-        ofs = self.layout.bag + i * ITEM_SIZE
+        ofs = self.L.inventory + i * ITEM_SIZE
         rawv = struct.unpack_from('<I', self.data, ofs)[0]
         return rawv & ITEM_MASK, self.data[ofs + 4], rawv
 
@@ -733,7 +809,7 @@ class CommonSave:
             raise ValueError('Item ID out of range (0-8191)')
         if not 0 <= count <= 255:
             raise ValueError('Count must be 0-255')
-        ofs = self.layout.bag + i * ITEM_SIZE
+        ofs = self.L.inventory + i * ITEM_SIZE
         if item_id == 0 or count == 0:
             self.data[ofs:ofs + 5] = b'\0' * 5
             return
@@ -782,7 +858,7 @@ class CommonSave:
         for k in (i, j):
             if not 0 <= k < INV_COUNT:
                 raise ValueError('Slot out of range')
-        a, b = self.layout.bag + i * ITEM_SIZE, self.layout.bag + j * ITEM_SIZE
+        a, b = self.L.inventory + i * ITEM_SIZE, self.L.inventory + j * ITEM_SIZE
         ra, rb = bytes(self.data[a:a + 5]), bytes(self.data[b:b + 5])
         self.data[a:a + 5], self.data[b:b + 5] = rb, ra
 
@@ -790,13 +866,13 @@ class CommonSave:
         """Pack the main bag to the front, ordered by item ID or name. The second bar is left alone."""
         recs = []
         for i in range(INV_MAIN):
-            ofs = self.layout.bag + i * ITEM_SIZE
+            ofs = self.L.inventory + i * ITEM_SIZE
             if self.get_slot(i)[0]:
                 recs.append(bytes(self.data[ofs:ofs + 5]))
         ident = lambda r: struct.unpack_from('<I', r)[0] & ITEM_MASK
         recs.sort(key=(lambda r: (item_name(ident(r)).lower(), ident(r))) if by_name else ident)
         recs += [b'\0' * 5] * (INV_MAIN - len(recs))
-        self.data[self.layout.bag:self.layout.bag + INV_MAIN * ITEM_SIZE] = b''.join(recs)
+        self.data[self.L.inventory:self.L.inventory + INV_MAIN * ITEM_SIZE] = b''.join(recs)
 
     def export_bag(self):
         out = []
@@ -816,7 +892,7 @@ class CommonSave:
                 raise ValueError(f'Bad preset entry: slot {slot}, item {item_id}, count {count}')
             paint_bits(*paint)
         if clear:
-            self.data[self.layout.bag:self.layout.bag + INV_COUNT * ITEM_SIZE] = bytes(INV_COUNT * ITEM_SIZE)
+            self.data[self.L.inventory:self.L.inventory + INV_COUNT * ITEM_SIZE] = bytes(INV_COUNT * ITEM_SIZE)
         for slot, item_id, count, paint in entries:
             self.set_slot(slot, item_id, count, paint)
 
@@ -832,7 +908,7 @@ class CommonSave:
         o = i * VIL_SIZE
         d = self.data
         fr, thank = struct.unpack_from('<HH', d, o + 0x11)
-        h = HOME_OFS + i * HOME_SIZE
+        h = self.L.home + i * HOME_SIZE
         htype = d[h]
         stage = d[h + 3]
         y, mo, da, hh, mi, ss = struct.unpack_from('<6H', d, o + VIL_MET_DATE)
@@ -879,50 +955,86 @@ class CommonSave:
             raise ValueError('Present level must be 0-255')
         self.data[i * VIL_SIZE + 0x15] = value
 
+    # ---------- accessories residents wear ----------
+    @property
+    def has_accessories(self):
+        return self.L.accessories is not None and bool(ACCESSORIES)
+
+    def accessory_slots(self, i):
+        """[(slot, body part)] this resident can wear something on ([] on a 2.0.x save)."""
+        if not self.has_accessories:
+            return []
+        return [(k, p) for k, p in enumerate(ACCESSORY_PARTS.get(i, ())) if p]
+
+    def accessory(self, i, slot):
+        """(accessory number, colour) in a slot; number 0 = nothing."""
+        if not self.has_accessories:
+            return 0, 0
+        o = self.L.accessories + i * ACCESSORY_SIZE + slot * 2
+        return self.data[o], self.data[o + 1]
+
+    def accessory_choices(self, i, slot):
+        """The accessory numbers that fit this resident's slot, in item-list order."""
+        part = dict(self.accessory_slots(i)).get(slot)
+        if not part:
+            return []
+        group = BODY_PARTS[part][0]
+        return [n for n, (_, groups) in sorted(ACCESSORIES.items()) if group in groups]
+
+    def set_accessory(self, i, slot, n, colour=0):
+        self._need_villager(i)
+        if n and n not in self.accessory_choices(i, slot):
+            raise ValueError('That Pokémon cannot wear that there')
+        if slot not in dict(self.accessory_slots(i)):
+            raise ValueError('That Pokémon has no such place to wear something')
+        o = self.L.accessories + i * ACCESSORY_SIZE
+        self.data[o + slot * 2] = n
+        self.data[o + slot * 2 + 1] = colour if n else 0
+        self.data[o + ACCESSORY_SLOTS * 2 + slot] &= 0xFE      # the game clears this bit when it puts something on or off
+
     # ---------- function flags ----------
     def get_flag(self, i):
         if not 1 <= i < FLAG_COUNT:
             raise ValueError(f'Flag must be 1-{FLAG_COUNT - 1}')
-        return bool(self.data[self.layout.flags + (i >> 3)] >> (i & 7) & 1)
+        return bool(self.data[self.L.flags + (i >> 3)] >> (i & 7) & 1)
 
     def set_flag(self, i, on):
         if not 1 <= i < FLAG_COUNT:
             raise ValueError(f'Flag must be 1-{FLAG_COUNT - 1}')
         if on:
-            self.data[self.layout.flags + (i >> 3)] |= 1 << (i & 7)
+            self.data[self.L.flags + (i >> 3)] |= 1 << (i & 7)
         else:
-            self.data[self.layout.flags + (i >> 3)] &= ~(1 << (i & 7)) & 0xFF
+            self.data[self.L.flags + (i >> 3)] &= ~(1 << (i & 7)) & 0xFF
 
     def flags_set(self):
         return [i for i in range(1, FLAG_COUNT) if self.get_flag(i)]
 
     # ---------- moves ----------
     def skill(self, i):
-        uses, flag = struct.unpack_from('<IB', self.data, self.layout.skills + i * SKILL_SIZE)
+        uses, flag = struct.unpack_from('<IB', self.data, self.L.ability + i * 8)
         learned = bool(flag & 1)
         if i == 10:
-            learned = learned and bool(self.data[self.layout.flags + 7] & 1)
+            learned = learned and bool(self.data[self.L.flags + 7] & 1)
         if i == 11:
-            learned = learned and bool(self.data[self.layout.flags + 7] & 2)
+            learned = learned and bool(self.data[self.L.flags + 7] & 2)
         return uses, learned
 
     def wheel(self):
-        start = self.layout.skill_wheel
-        return list(self.data[start:start + SKILL_WHEEL_COUNT])
+        return list(self.data[self.L.skill_wheel:self.L.skill_wheel + SKILL_WHEEL_COUNT])
 
     def learn_skill(self, i):
         if i not in PUBLIC_SKILLS:
             raise ValueError(f'Move {i} is not a supported move ({PUBLIC_SKILLS})')
         if i == 10:
-            self.data[self.layout.flags + 7] |= 1
+            self.data[self.L.flags + 7] |= 1
         if i == 11:
-            self.data[self.layout.flags + 7] |= 2
-        ofs = self.layout.skills + i * SKILL_SIZE + 4
+            self.data[self.L.flags + 7] |= 2
+        ofs = self.L.ability + i * 8 + 4
         if self.data[ofs] & 1:
             return
         self.data[ofs] |= 1
         if i in WHEEL_SKILLS:
-            w = self.layout.skill_wheel
+            w = self.L.skill_wheel
             wheel = self.data[w:w + 8]
             if i not in wheel and 0 in wheel:
                 self.data[w + wheel.index(0)] = i
@@ -932,12 +1044,12 @@ class CommonSave:
         (e.g. its food boost, Dive and the Surf food boost for Surf). The use counter is kept."""
         if i not in PUBLIC_SKILLS:
             raise ValueError(f'Move {i} is not a supported move ({PUBLIC_SKILLS})')
-        self.data[self.layout.skills + i * SKILL_SIZE + 4] &= 0xFE
+        self.data[self.L.ability + i * 8 + 4] &= 0xFE
         if i == 10:
-            self.data[self.layout.flags + 7] &= 0xFE
+            self.data[self.L.flags + 7] &= 0xFE
         if i == 11:
-            self.data[self.layout.flags + 7] &= 0xFD
-        w = self.layout.skill_wheel
+            self.data[self.L.flags + 7] &= 0xFD
+        w = self.L.skill_wheel
         for k in range(SKILL_WHEEL_COUNT):
             if self.data[w + k] == i:
                 self.data[w + k] = 0
@@ -952,7 +1064,7 @@ class CommonSave:
             raise ValueError('Wheel slot out of range')
         if move and not (move in WHEEL_SKILLS and self.skill(move)[1]):
             raise ValueError('Choose a learned wheel move or leave the slot empty')
-        w = self.layout.skill_wheel
+        w = self.L.skill_wheel
         cur = self.data[w + slot]
         if cur == move:
             return
@@ -987,55 +1099,56 @@ class CommonSave:
 
     # ---------- emotes (the game calls them reactions) ----------
     def reaction_learned(self, i):
-        return bool(self.data[self.layout.reactions + i] & 1)
+        return bool(self.data[self.L.emotes + i] & 1)
 
     def reactions_learned(self):
-        return [i for i in range(REACT_COUNT) if self.reaction_learned(i)]
+        return [i for i in range(self.L.emote_count) if self.reaction_learned(i)]
 
     def reaction_wheel(self):
-        return [self.data[self.layout.reaction_wheel + k * 2] for k in range(REACT_WHEEL_COUNT)]
+        return [self.data[self.L.emote_wheel + k * 2] for k in range(REACT_WHEEL_COUNT)]
 
     def learn_reaction(self, i):
-        if i not in PUBLIC_REACTIONS:
+        if i not in PUBLIC_REACTIONS or not self.knows('reaction', i):
             raise ValueError('Choose an emote from the list')
         if self.reaction_learned(i):
             return
-        self.data[self.layout.reactions + i] |= 1
+        self.data[self.L.emotes + i] |= 1
         wheel = self.reaction_wheel()
         if i not in wheel and 0 in wheel:
             k = wheel.index(0)
-            self.data[self.layout.reaction_wheel + k * 2] = i
-            self.data[self.layout.reaction_wheel + k * 2 + 1] = 0
+            self.data[self.L.emote_wheel + k * 2] = i
+            self.data[self.L.emote_wheel + k * 2 + 1] = 0
 
     # ---------- item catalog (read only for normal items) ----------
     def catalog_state(self, item_id):
         """Raw catalog byte for an item (0 = never obtained). Read only: the editor never writes it for normal items."""
-        return self.data[self.layout.catalog + item_id] if 0 < item_id < len(ITEM_NAMES) else 0
+        return self.data[self.L.catalog + item_id] if 0 < item_id < self.L.catalog_count else 0
 
     def catalog_items(self):
         """Set of item IDs the item catalog marks as obtained (wardrobe entries excluded)."""
-        base, wid = self.layout.catalog, set(WARDROBE_IDS)
-        blk = self.data[base:base + len(ITEM_NAMES)]
+        base, wid = self.L.catalog, set(WARDROBE_IDS)
+        blk = self.data[base:base + self.L.catalog_count]
         return {i for i, v in enumerate(blk) if v and i and i not in wid}
 
     # ---------- wardrobe (outfits and hairstyles) ----------
     def wardrobe_owned(self, item_id):
-        return self.data[self.layout.catalog + item_id] != 0
+        return self.data[self.L.catalog + item_id] != 0
 
     def wardrobe_available(self, item_id):
         """Owned, or available from the start without being stored."""
         return item_id in WARDROBE_DEFAULTS or self.wardrobe_owned(item_id)
 
     def wardrobe_unlocked(self):
-        return [i for i in WARDROBE_IDS if self.wardrobe_owned(i)]
+        return [i for i in self.wardrobe_ids() if self.wardrobe_owned(i)]
 
     def unlock_wardrobe(self, ids=None):
         """Mark outfits/hairstyles as owned (all of them by default). Entries already set are left alone."""
-        for i in WARDROBE_IDS if ids is None else ids:
-            if i not in WARDROBE_IDS:
+        mine = self.wardrobe_ids()
+        for i in mine if ids is None else ids:
+            if i not in mine:
                 raise ValueError(f'{i} is not a wardrobe entry')
             if not self.wardrobe_owned(i):
-                self.data[self.layout.catalog + i] = WARDROBE_OWNED
+                self.data[self.L.catalog + i] = WARDROBE_OWNED
 
     def lock_wardrobe(self, ids):
         """Mark outfits/hairstyles as not owned again. Starting outfits/hairstyles cannot be removed."""
@@ -1044,38 +1157,40 @@ class CommonSave:
                 raise ValueError(f'{i} is not a wardrobe entry')
             if i in WARDROBE_DEFAULTS:
                 raise ValueError(f'{KNOWN_WARDROBE.get(i, i)} is available from the start and cannot be removed')
-            self.data[self.layout.catalog + i] = 0
+            self.data[self.L.catalog + i] = 0
 
     # ---------- collection: Pokédex, habitats, crafting recipes, cooking, photo frames/filters ----------
     def collection_state(self, kind, i):
         """0 = nothing, 1 = partial (Pokémon seen, habitat discovered, some ways to cook a dish), 2 = complete."""
-        if i not in _COLLECTION_IDS[kind]:
+        if i not in _COLLECTION_IDS[kind] or not self.knows(kind, i):
             raise ValueError(f'{i} is not an entry of {COLLECTION_INFO[kind][0]}')
         d = self.data
         if kind == 'dex':
-            v = d[self.layout.dex + i]
+            v = d[self.L.dex + i]
             return 2 if v & 3 == 3 else 1 if v & 8 else 0
         if kind == 'habitat':
-            v = d[self.layout.habitats + i * HABITAT_SIZE]
+            v = d[self.L.habitat + i * HABITAT_SIZE]
             return 2 if v & 2 else v & 1
         if kind == 'recipe':
-            return 2 if d[self.layout.recipes + i * RECIPE_SIZE + 4] & 2 else 0
+            return 2 if d[self.L.recipe + i * RECIPE_SIZE + 4] & 2 else 0
         if kind == 'cooking':
-            known = [d[self.layout.cooking + r] & 1 for r in COOK_ROWS[i]]
+            known = [d[self.L.cooking + r] & 1 for r in self.cook_rows(i)]
             return 2 if all(known) else 1 if any(known) else 0
         if kind == 'item':
-            return 2 if d[self.layout.catalog + i] else 0
+            return 2 if d[self.L.catalog + i] else 0
         if kind == 'record':
-            return 2 if d[self.layout.records + i] & 1 else 0
+            return 2 if d[self.L.record + i] & 1 else 0
         if kind == 'artifact':
-            return 2 if d[self.layout.artifacts + i] & 1 else 0
+            return 2 if d[self.L.artifact + i] & 1 else 0
         if kind == 'photoop':
-            return 2 if d[self.layout.photo_ops + i] & 1 else 0
-        ofs = self.layout.photo_styles + (FRAME_COUNT if kind == 'filter' else 0)
-        return 2 if d[ofs + i] & 1 else 0
+            return 2 if d[self.L.photoop + i] & 1 else 0
+        return 2 if d[self._photo_style(kind) + i] & 1 else 0
+
+    def _photo_style(self, kind):
+        return self.L.photoop + PHOTOOP_COUNT + (FRAME_COUNT if kind == 'filter' else 0)
 
     def collection_count(self, kind, state=2):
-        return sum(self.collection_state(kind, i) >= state for i, _ in COLLECTION[kind])
+        return sum(self.collection_state(kind, i) >= state for i, _ in self.entries(kind))
 
     def unlock_collection(self, kind, ids=None, partial=False):
         """Complete entries (all of the kind by default). partial=True only marks a Pokémon seen / a habitat
@@ -1084,57 +1199,61 @@ class CommonSave:
             raise ValueError(f'Unknown collection {kind!r} ({", ".join(COLLECTION)})')
         if partial and kind not in ('dex', 'habitat'):
             raise ValueError('Only Pokémon and habitats have a seen/discovered state')
-        ids = [i for i, _ in COLLECTION[kind]] if ids is None else list(ids)
+        ids = [i for i, _ in self.entries(kind)] if ids is None else list(ids)
         d = self.data
         todo = [i for i in ids if self.collection_state(kind, i) < (1 if partial else 2)]
         order = 0
         if kind == 'recipe' and todo:
-            order = max(struct.unpack_from('<H', d, self.layout.recipes + k * RECIPE_SIZE + 2)[0] for k in range(RECIPE_COUNT))
+            order = max(struct.unpack_from('<H', d, self.L.recipe + k * RECIPE_SIZE + 2)[0] for k in range(RECIPE_COUNT))
             if order + len(todo) > 0xFFFF:
                 raise ValueError('There is no room for more recipes in the learned order')
         for i in todo:
             if kind == 'dex':
-                d[self.layout.dex + i] |= 8 if partial else 3
+                d[self.L.dex + i] |= 8 if partial else 3
             elif kind == 'habitat':
-                d[self.layout.habitats + i * HABITAT_SIZE] |= 1 if partial else 3
+                d[self.L.habitat + i * HABITAT_SIZE] |= 1 if partial else 3
             elif kind == 'recipe':
                 order += 1
-                o = self.layout.recipes + i * RECIPE_SIZE
+                o = self.L.recipe + i * RECIPE_SIZE
                 struct.pack_into('<H', d, o + 2, order)
                 d[o + 4] |= 2
             elif kind == 'cooking':
-                for r in COOK_ROWS[i]:
-                    d[self.layout.cooking + r] |= 1
+                for r in self.cook_rows(i):
+                    d[self.L.cooking + r] |= 1
             elif kind == 'item':
-                d[self.layout.catalog + i] = CATALOG_OBTAINED
+                d[self.L.catalog + i] = CATALOG_OBTAINED
             elif kind == 'record':
-                d[self.layout.records + i] |= 1
+                d[self.L.record + i] |= 1
             elif kind == 'artifact':
-                d[self.layout.artifacts + i] |= 1
+                d[self.L.artifact + i] |= 1
                 item = ARTIFACTS[i][0]
-                if not d[self.layout.catalog + item]:
-                    d[self.layout.catalog + item] = CATALOG_OBTAINED
+                if not d[self.L.catalog + item]:
+                    d[self.L.catalog + item] = CATALOG_OBTAINED
             elif kind == 'photoop':
-                d[self.layout.photo_ops + i] |= 1
+                d[self.L.photoop + i] |= 1
             else:
-                d[self.layout.photo_styles + (FRAME_COUNT if kind == 'filter' else 0) + i] |= 1
+                d[self._photo_style(kind) + i] |= 1
         return len(todo)
 
     # ---------- quests ----------
     def quest_state(self, q):
-        if not 0 <= q < QUEST_COUNT:
-            raise ValueError(f'Quest must be 0-{QUEST_COUNT - 1}')
-        return struct.unpack_from('<H', self.data, self.layout.quests + 2 * q)[0]
+        if not 0 <= q < self.L.quest_count:
+            raise ValueError(f'Quest must be 0-{self.L.quest_count - 1}')
+        return self.data[self.L.quest(q)]
+
+    def quest_state_saved(self, q):
+        """The state in the file as opened."""
+        return self.orig_data[self.L.quest(q)]
 
     def quests_in(self, state):
-        return [q for q in QUESTS if self.quest_state(q) == state]
+        return [q for q in self.quest_ids() if self.quest_state(q) == state]
 
     def set_quest_state(self, q, state):
         """Only the state number; nothing the quest does is applied (see complete_quest)."""
         if state not in QUEST_STATES:
             raise ValueError(f'Quest state must be one of {sorted(QUEST_STATES)}')
         self.quest_state(q)
-        struct.pack_into('<H', self.data, self.layout.quests + 2 * q, state)
+        self.data[self.L.quest(q)] = state
 
     def _apply_effects(self, q, phase):
         """Carry out the parts of a quest's start or done commands that live in this file. Returns the command
@@ -1150,7 +1269,7 @@ class CommonSave:
                 else:
                     left.append(QCMD_MOVE)
             elif kind == 'recipe':
-                if v in _COLLECTION_IDS['recipe']:
+                if v in _COLLECTION_IDS['recipe'] and self.knows('recipe', v):
                     self.unlock_collection('recipe', [v])
                 else:
                     left.append(QCMD_RECIPE)
@@ -1177,8 +1296,14 @@ class CommonSave:
     def upgrade(self, key):
         return all(self.get_flag(f) for f in UPGRADES[key][1])
 
+    def upgrade_keys(self):
+        """The upgrades this save's game version has."""
+        return [k for k in UPGRADES if self.L is not V201 or k not in UPGRADES_300]
+
     def set_upgrade(self, key, on=True):
         """Switch an upgrade on (with the ones it builds on) or off (with the ones that build on it)."""
+        if key in UPGRADES and key not in self.upgrade_keys():
+            raise ValueError(f'{UPGRADES[key][0]} needs a save from game 3.0.0')
         if key not in UPGRADES:
             raise ValueError(f'Unknown upgrade {key!r} ({", ".join(UPGRADES)})')
         if on:
@@ -1195,30 +1320,29 @@ class CommonSave:
     # ---------- Life Coins ----------
     @property
     def coins(self):
-        return struct.unpack_from('<i', self.data, self.layout.coins)[0]
+        return struct.unpack_from('<i', self.data, self.L.coins)[0]
 
     @coins.setter
     def coins(self, value):
         if not 0 <= value <= COINS_MAX:
             raise ValueError(f'Life Coins must be 0-{COINS_MAX:,}')
-        struct.pack_into('<i', self.data, self.layout.coins, value)
+        struct.pack_into('<i', self.data, self.L.coins, value)
 
     def forget_reaction(self, i):
         """Unlearn an emote and take it off the emote wheel."""
         if i not in PUBLIC_REACTIONS:
             raise ValueError('Choose an emote from the list')
-        self.data[self.layout.reactions + i] &= 0xFE
+        self.data[self.L.emotes + i] &= 0xFE
         for k in range(REACT_WHEEL_COUNT):
-            pos = self.layout.reaction_wheel + k * 2
-            if self.data[pos] == i:
-                self.data[pos:pos + 2] = b'\0\0'
+            if self.data[self.L.emote_wheel + k * 2] == i:
+                self.data[self.L.emote_wheel + k * 2:self.L.emote_wheel + k * 2 + 2] = b'\0\0'
 
     def set_reaction_slot(self, slot, emote):
         if not 0 <= slot < REACT_WHEEL_COUNT:
             raise ValueError('Wheel slot out of range')
         if emote and not (emote in PUBLIC_REACTIONS and self.reaction_learned(emote)):
             raise ValueError('Choose a learned emote or leave the slot empty')
-        w = self.layout.reaction_wheel
+        w = self.L.emote_wheel
         if self.data[w + slot * 2] == emote:
             return
         for k in range(REACT_WHEEL_COUNT):
@@ -1280,13 +1404,19 @@ def describe_changes(a, b, limit=400):
                            ('name_talk_done', 'name talk done'), ('home_area_name', 'home area')):
             if x[key] != y[key]:
                 out.append(f'{x["name"]}: {label} {x[key] or "-"} -> {y[key] or "-"}')
+        if a.has_accessories and b.has_accessories:
+            for k, part in b.accessory_slots(i):
+                p, n = a.accessory(i, k), b.accessory(i, k)
+                if p != n:
+                    show = lambda t: accessory_name(t[0]) if t[0] else 'nothing'
+                    out.append(f'{x["name"]}: {body_part_name(part).lower()} accessory {show(p)} -> {show(n)}')
     for i in PUBLIC_SKILLS:
         if a.skill(i)[1] != b.skill(i)[1]:
             out.append(f'Move {name_of(SKILL_NAMES, i, "Move")}: {"learned" if b.skill(i)[1] else "forgotten"}')
     if a.wheel() != b.wheel():
         fmt = lambda w: ', '.join(name_of(SKILL_NAMES, m, 'Move') if m else '-' for m in w)
         out.append(f'Move wheel: [{fmt(a.wheel())}] -> [{fmt(b.wheel())}]')
-    for i in range(REACT_COUNT):
+    for i in range(min(a.L.emote_count, b.L.emote_count)):
         if a.reaction_learned(i) != b.reaction_learned(i):
             out.append(f'Emote {name_of(REACTION_NAMES, i, "Emote")}: {"learned" if b.reaction_learned(i) else "forgotten"}')
     if a.reaction_wheel() != b.reaction_wheel():
@@ -1298,22 +1428,24 @@ def describe_changes(a, b, limit=400):
             return ', '.join(n[:6]) + (f' and {len(n) - 6} more' if len(n) > 6 else '')
         new = [i for i in wb if i not in wa]
         gone = [i for i in wa if i not in wb]
-        out.append(f'Outfits & hairstyles: {len(wa)} -> {len(wb)} of {len(WARDROBE_IDS)} unlocked'
+        out.append(f'Outfits & hairstyles: {len(wa)} -> {len(wb)} of {len(b.wardrobe_ids())} unlocked'
                    + (f' (new: {names(new)})' if new else '') + (f' (removed: {names(gone)})' if gone else ''))
     if a.coins != b.coins:
         out.append(f'Life Coins: {a.coins:,} -> {b.coins:,}')
-    for kind, entries in COLLECTION.items():
+    for kind in COLLECTION:
         title, _, full = COLLECTION_INFO[kind]
+        entries = [e for e in b.entries(kind) if a.knows(kind, e[0])]
         ch = [(n, b.collection_state(kind, i)) for i, n in entries
               if a.collection_state(kind, i) != b.collection_state(kind, i)]
         if ch:
             done = [n for n, y in ch if y == 2]
             other = len(ch) - len(done)
             more = f' and {len(done) - 6} more' if len(done) > 6 else ''
-            out.append(f'{title}: {a.collection_count(kind)} -> {b.collection_count(kind)} of {len(entries)} {full}'
+            count = lambda s: sum(s.collection_state(kind, i) == 2 for i, _ in entries)
+            out.append(f'{title}: {count(a)} -> {count(b)} of {len(entries)} {full}'
                        + (f' (new: {", ".join(done[:6])}{more})' if done else '')
                        + (f' ({other} other state change{"s" if other != 1 else ""})' if other else ''))
-    for q in sorted(QUESTS):
+    for q in sorted(set(a.quest_ids()) & set(b.quest_ids())):
         sa, sb = a.quest_state(q), b.quest_state(q)
         if sa != sb:
             name = quest_name(q)

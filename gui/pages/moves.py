@@ -120,10 +120,12 @@ class MovesPage(Page):
             row.toggle.setEnabled(not block)
             row.set_note(block)
         self.wheel.set_values(c.wheel())
-        learned = [i for i in ps.PUBLIC_REACTIONS if c.reaction_learned(i)]
-        self.em_count.set_subtitle(f'{len(learned)} of {len(ps.PUBLIC_REACTIONS)} learned  ·  Click: learn or '
+        mine = c.emote_ids()
+        learned = [i for i in mine if c.reaction_learned(i)]
+        self.em_count.set_subtitle(f'{len(learned)} of {len(mine)} learned  ·  Click: learn or '
                                    'unlearn  ·  Drag onto the wheel')
         for i, t in self.em_t.items():
+            t.setVisible(i in mine)
             t.set_state(i in learned, tip=f'{emote_name(i)}: {"learned" if i in learned else "click to learn"}')
         self.rwheel.set_values(c.reaction_wheel())
 
@@ -166,7 +168,7 @@ class MovesPage(Page):
 
     def learn_all(self):
         if self.app.need():
-            self.app.do('Learn all emotes', lambda: [self.c.learn_reaction(i) for i in ps.PUBLIC_REACTIONS])
+            self.app.do('Learn all emotes', lambda: [self.c.learn_reaction(i) for i in self.c.emote_ids()])
 
     def set_rwheel(self, k, emote):
         self.app.do(f'Emote wheel slot {k + 1}: {emote_name(emote) if emote else "empty"}',
@@ -175,7 +177,7 @@ class MovesPage(Page):
     def rwheel_menu(self, k, pos):
         c = self.c
         m = QMenu(self)
-        learned = [i for i in ps.PUBLIC_REACTIONS if c.reaction_learned(i)]
+        learned = [i for i in c.emote_ids() if c.reaction_learned(i)]
         cur = c.reaction_wheel()[k]
         for i in learned:
             act = m.addAction(QIcon(self.app.assets.reaction(i, 22)), emote_name(i), lambda i=i: self.set_rwheel(k, i))

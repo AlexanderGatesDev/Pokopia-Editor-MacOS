@@ -6587,5 +6587,694 @@
 "var": 219
 }
 ]
+},
+{
+"name": "Give me something good to eat",
+"dex": "E-008",
+"type": 313,
+"parts": [
+{
+"kind": "item",
+"label": "candy bucket",
+"count": 1,
+"item": 555,
+"var": 985
+},
+{
+"kind": "item",
+"label": "Table (any)",
+"count": 1,
+"item": 1336,
+"var": 1392
+},
+{
+"kind": "item",
+"label": "ghost smoke projector",
+"count": 1,
+"item": 553,
+"var": 975
+}
+]
+},
+{
+"name": "Creepy pumpkins",
+"dex": "E-009",
+"type": 314,
+"parts": [
+{
+"kind": "item",
+"label": "pumpkin lantern",
+"count": 1,
+"item": 550,
+"var": 935
+},
+{
+"kind": "item",
+"label": "pumpkin lantern tower",
+"count": 1,
+"item": 551,
+"var": 942
+},
+{
+"kind": "item",
+"label": "Trevenant streetlight",
+"count": 1,
+"item": 552,
+"var": 943
+}
+]
+},
+{
+"name": "Abundant apples",
+"dex": "E-010",
+"type": 315,
+"parts": [
+{
+"kind": "item",
+"label": "Syrupy Apple tree",
+"count": 1,
+"item": 710,
+"var": 1217
+},
+{
+"kind": "item",
+"label": "harvest basket",
+"count": 1,
+"item": 560,
+"var": 992
+}
+]
+},
+{
+"name": "Sweet apple pie",
+"dex": "E-011",
+"type": 316,
+"parts": [
+{
+"kind": "item",
+"label": "apple pie",
+"count": 1,
+"item": 534,
+"var": 261
+},
+{
+"kind": "item",
+"label": "Table (any)",
+"count": 1,
+"item": 1336,
+"var": 1392
+},
+{
+"kind": "item",
+"label": "Seat (any)",
+"count": 1,
+"item": 1335,
+"var": 1391
+}
+]
+},
+{
+"name": "Apple kitchen",
+"dex": "E-012",
+"type": 317,
+"parts": [
+{
+"kind": "item",
+"label": "appley blender",
+"count": 1,
+"item": 524,
+"var": 251
+},
+{
+"kind": "item",
+"label": "Dipplin mixing bowl",
+"count": 1,
+"item": 526,
+"var": 253
+},
+{
+"kind": "item",
+"label": "kitchen scale",
+"count": 1,
+"item": 527,
+"var": 254
+},
+{
+"kind": "item",
+"label": "kitchen table",
+"count": 3,
+"item": 1776,
+"var": 2348
+}
+]
+},
+{
+"name": "Present delivery",
+"dex": "E-013",
+"type": 318,
+"parts": [
+{
+"kind": "item",
+"label": "sleigh",
+"count": 1,
+"item": 574,
+"var": 1044
+},
+{
+"kind": "item",
+"label": "ornamental Stantler",
+"count": 2,
+"item": 578,
+"var": 1050
+},
+{
+"kind": "note",
+"label": "",
+"count": 1,
+"note": "turn both Stantler so they pull the sleigh"
+}
+]
+},
+{
+"name": "Deluxe café combo",
+"dex": "E-014",
+"type": 319,
+"parts": [
+{
+"kind": "item",
+"label": "pancakes",
+"count": 1,
+"item": 647,
+"var": 1156
+},
+{
+"kind": "item",
+"label": "Buneary parfait",
+"count": 1,
+"item": 648,
+"var": 1157
+},
+{
+"kind": "item",
+"label": "café latte",
+"count": 1,
+"item": 649,
+"var": 472
+},
+{
+"kind": "item",
+"label": "Table (large)",
+"count": 1,
+"item": 1340,
+"var": 1235
+}
+]
+},
+{
+"name": "Well-stocked patisserie",
+"dex": "E-015",
+"type": 320,
+"parts": [
+{
+"kind": "item",
+"label": "pastry display",
+"count": 1,
+"item": 644,
+"var": 1152
+},
+{
+"kind": "item",
+"label": "cake display case",
+"count": 1,
+"item": 643,
+"var": 1151
+},
+{
+"kind": "item",
+"label": "Table (any)",
+"count": 1,
+"item": 1336,
+"var": 1392
+},
+{
+"kind": "item",
+"label": "coffee machine",
+"count": 1,
+"item": 650,
+"var": 1159
+}
+]
+},
+{
+"name": "Accessory shop",
+"dex": "D2-001",
+"type": 322,
+"parts": [
+{
+"kind": "item",
+"label": "school handbag",
+"count": 1,
+"item": 2652,
+"var": 1357
+},
+{
+"kind": "item",
+"label": "Table (any)",
+"count": 4,
+"item": 1336,
+"var": 1392
+}
+]
+},
+{
+"name": "Stylish flower bed",
+"dex": "D2-002",
+"type": 323,
+"parts": [
+{
+"kind": "item",
+"label": "lovely flowers",
+"count": 4,
+"item": 2485,
+"var": 1296
+}
+]
+},
+{
+"name": "Hydrated stylish flower bed",
+"dex": "D2-003",
+"type": 324,
+"parts": [
+{
+"kind": "item",
+"label": "lovely flowers",
+"count": 4,
+"item": 2485,
+"var": 1296
+},
+{
+"kind": "liquid",
+"label": "Water",
+"count": 2,
+"block": 383
+}
+]
+},
+{
+"name": "Tree-shaded stylish flower bed",
+"dex": "D2-004",
+"type": 325,
+"parts": [
+{
+"kind": "item",
+"label": "Berry Tree (any)",
+"count": 1,
+"item": 1238,
+"var": 38
+},
+{
+"kind": "item",
+"label": "lovely flowers",
+"count": 4,
+"item": 2485,
+"var": 1296
+}
+]
+},
+{
+"name": "Ready for night-night",
+"dex": "D2-005",
+"type": 326,
+"parts": [
+{
+"kind": "item",
+"label": "futon",
+"count": 1,
+"item": 2484,
+"var": 1349
+},
+{
+"kind": "item",
+"label": "shirt stack",
+"count": 1,
+"item": 2747,
+"var": 1372
+},
+{
+"kind": "item",
+"label": "alarm clock",
+"count": 1,
+"item": 1702,
+"var": 3002
+}
+]
+},
+{
+"name": "Breezy relaxation zone",
+"dex": "D2-006",
+"type": 327,
+"parts": [
+{
+"kind": "item",
+"label": "futon",
+"count": 1,
+"item": 2484,
+"var": 1349
+},
+{
+"kind": "item",
+"label": "retro television",
+"count": 1,
+"item": 2656,
+"var": 1364
+},
+{
+"kind": "item",
+"label": "fan",
+"count": 1,
+"item": 1383,
+"var": 850
+}
+]
+},
+{
+"name": "All-grown-up makeup stand",
+"dex": "D2-007",
+"type": 328,
+"parts": [
+{
+"kind": "item",
+"label": "school handbag",
+"count": 1,
+"item": 2652,
+"var": 1357
+},
+{
+"kind": "item",
+"label": "Dresser (any)",
+"count": 1,
+"item": 427,
+"var": 184
+},
+{
+"kind": "item",
+"label": "Seat (any)",
+"count": 1,
+"item": 1335,
+"var": 1391
+}
+]
+},
+{
+"name": "Heart photo spot",
+"dex": "D2-008",
+"type": 329,
+"parts": [
+{
+"kind": "item",
+"label": "luminous heart",
+"count": 1,
+"item": 2482,
+"var": 1341
+},
+{
+"kind": "item",
+"label": "Seat (wide)",
+"count": 1,
+"item": 1339,
+"var": 1238
+},
+{
+"kind": "item",
+"label": "Seashore flowers",
+"count": 2,
+"item": 1214,
+"var": 680
+}
+]
+},
+{
+"name": "Fitting room and clothes",
+"dex": "D2-009",
+"type": 330,
+"parts": [
+{
+"kind": "item",
+"label": "fitting room",
+"count": 1,
+"item": 2344,
+"var": 1303
+},
+{
+"kind": "item",
+"label": "clothing rack",
+"count": 1,
+"item": 2346,
+"var": 1305
+}
+]
+},
+{
+"name": "Squeezy-horn train tracks",
+"dex": "D2-010",
+"type": 331,
+"parts": [
+{
+"kind": "item",
+"label": "toy train set",
+"count": 1,
+"item": 2498,
+"var": 1342
+},
+{
+"kind": "item",
+"label": "squeezy horn",
+"count": 1,
+"item": 2499,
+"var": 1343
+},
+{
+"kind": "item",
+"label": "Toy blocks",
+"count": 1,
+"item": 1274,
+"var": 109
+}
+]
+},
+{
+"name": "Fluffy playtime",
+"dex": "D2-011",
+"type": 332,
+"parts": [
+{
+"kind": "item",
+"label": "cushion bed",
+"count": 1,
+"item": 655,
+"var": 1164
+},
+{
+"kind": "item",
+"label": "soft dice",
+"count": 1,
+"item": 2500,
+"var": 1344
+},
+{
+"kind": "item",
+"label": "Doll (any)",
+"count": 1,
+"item": 1564,
+"var": 2802
+},
+{
+"kind": "item",
+"label": "Poké Toy",
+"count": 1,
+"item": 2653,
+"var": 1358
+}
+]
+},
+{
+"name": "Balloon art display",
+"dex": "D2-012",
+"type": 333,
+"parts": [
+{
+"kind": "item",
+"label": "balloons",
+"count": 2,
+"item": 1618,
+"var": 2884
+},
+{
+"kind": "item",
+"label": "Table (any)",
+"count": 1,
+"item": 1336,
+"var": 1392
+},
+{
+"kind": "item",
+"label": "balloon art",
+"count": 1,
+"item": 2655,
+"var": 1360
+}
+]
+},
+{
+"name": "Wabi-sabi zone",
+"dex": "D2-013",
+"type": 334,
+"parts": [
+{
+"kind": "item",
+"label": "Torterra bonsai",
+"count": 1,
+"item": 2651,
+"var": 1380
+},
+{
+"kind": "item",
+"label": "Exhibition Stand",
+"count": 1,
+"item": 1528,
+"var": 755
+},
+{
+"kind": "item",
+"label": "hanging scroll",
+"count": 1,
+"item": 2095,
+"var": 689
+},
+{
+"kind": "item",
+"label": "simple cushion",
+"count": 1,
+"item": 2071,
+"var": 568
+},
+{
+"kind": "note",
+"label": "",
+"count": 1,
+"note": "hang the scroll on a wall"
+}
+]
+},
+{
+"name": "Mysterious magic show",
+"dex": "D2-014",
+"type": 335,
+"parts": [
+{
+"kind": "item",
+"label": "magic box",
+"count": 1,
+"item": 2654,
+"var": 1359
+},
+{
+"kind": "item",
+"label": "smoke machine",
+"count": 2,
+"item": 2659,
+"var": 1367
+}
+]
+},
+{
+"name": "Accessory exhibition",
+"dex": "D2-015",
+"type": 336,
+"parts": [
+{
+"kind": "item",
+"label": "Exhibition Stand",
+"count": 3,
+"item": 1528,
+"var": 755
+},
+{
+"kind": "item",
+"label": "accessory display",
+"count": 3,
+"item": 2345,
+"var": 1304
+},
+{
+"kind": "note",
+"label": "",
+"count": 1,
+"note": "put an accessory on each display (in the game)"
+}
+]
+},
+{
+"name": "Flowery concert",
+"dex": "D2-016",
+"type": 337,
+"parts": [
+{
+"kind": "item",
+"label": "lovely flowers",
+"count": 4,
+"item": 2485,
+"var": 1296
+},
+{
+"kind": "item",
+"label": "grand piano",
+"count": 1,
+"item": 2744,
+"var": 1369
+},
+{
+"kind": "item",
+"label": "Seat (wide)",
+"count": 1,
+"item": 1339,
+"var": 1238
+},
+{
+"kind": "item",
+"label": "standing mic",
+"count": 1,
+"item": 2102,
+"var": 696
+}
+]
+},
+{
+"name": "Sweets overload",
+"dex": "D2-017",
+"type": 338,
+"parts": [
+{
+"kind": "item",
+"label": "sweet bed",
+"count": 1,
+"item": 2640,
+"var": 1373
+},
+{
+"kind": "item",
+"label": "sweet table",
+"count": 1,
+"item": 2644,
+"var": 1377
+},
+{
+"kind": "item",
+"label": "sweet seat",
+"count": 1,
+"item": 2643,
+"var": 1376
+}
+]
 }
 ]

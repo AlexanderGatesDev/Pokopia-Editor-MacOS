@@ -8,8 +8,6 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QProgressBar,
                                QStyle, QStyledItemDelegate, QVBoxLayout)
 
-import struct
-
 import pokopia_save as ps
 from gui import theme as T
 from gui import widgets as W
@@ -293,15 +291,17 @@ class QuestsPage(Page):
         if not c:
             return
         tot = [0, 0, 0]
+        mine = c.quest_ids()
         for n, (lo, hi, _) in enumerate(ps.QUEST_AREAS, 1):
-            ids = [q for q in ps.QUESTS if lo <= q <= hi]
+            ids = [q for q in mine if lo <= q <= hi]
+            self.tiles[n].setVisible(bool(ids))
             done = sum(c.quest_state(q) == ps.QUEST_DONE for q in ids)
             open_ = sum(c.quest_state(q) in OPEN for q in ids)
             self.tiles[n].set_counts(done, len(ids), open_)
             tot = [tot[0] + done, tot[1] + len(ids), tot[2] + open_]
         self.tiles[0].set_counts(*tot)
         for key, label, states in STATE_FILTERS:
-            n = sum(c.quest_state(q) in states for q in ps.QUESTS)
+            n = sum(c.quest_state(q) in states for q in mine)
             self.state_chips[key].setText(f'{label}  {n}')
         self.fill()
 
@@ -327,7 +327,7 @@ class QuestsPage(Page):
         self.list.clear()
         shown = []
         for lo, hi, name in areas:
-            rows = [(q, c.quest_state(q)) for q in sorted(ps.QUESTS) if lo <= q <= hi]
+            rows = [(q, c.quest_state(q)) for q in sorted(c.quest_ids()) if lo <= q <= hi]
             rows = [(q, st) for q, st in rows if st in states and self.matches(q, text)]
             if not rows:
                 continue
@@ -367,7 +367,7 @@ class QuestsPage(Page):
     # ---------- detail panel ----------
     def saved_state(self, q):
         """State in the file as opened, to tell edits made here apart from the game's own progress."""
-        return struct.unpack_from('<H', self.c.orig_data, self.c.layout.quests + 2 * q)[0]
+        return self.c.quest_state_saved(q)
 
     def show_detail(self):
         c, ids = self.c, list(self.current)

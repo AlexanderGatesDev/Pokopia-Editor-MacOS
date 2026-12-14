@@ -21,6 +21,7 @@ class ModsPage(Page):
         lay = QVBoxLayout(self.root)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
+        lay.addWidget(W.label('For Recompia, get the .pkmod files from the release page instead.', 'muted', wrap=True))
 
         emu = W.Card('Emulator', 'Mods are installed into this emulator\'s "load" folder.', T.G['folder'], padding=14)
         self.where = QComboBox()
@@ -57,7 +58,7 @@ class ModsPage(Page):
                 card.body.addLayout(row)
             for issue in m.get('known_issues', []):
                 card.body.addWidget(W.label('Known issue: ' + issue, 'warn', wrap=True))
-            card.body.addWidget(W.bullets([f'For Pokopia {m.get("game_update", "")} (build {mod.build_id[:16]}) only',
+            card.body.addWidget(W.bullets([f'For game {m.get("game_update", "")}',
                                            'After installing: tick it in Properties → Add-Ons',
                                            'Keep Enable GDB Stub off'], 'small'))
             if m.get('controls'):
@@ -159,7 +160,7 @@ class ModsPage(Page):
                 self.game.close()
             self.game = None
             self.game = pl.connect()
-        with open(mod.source('exefs'), 'rb') as f:
+        with open(mod.source(('exefs', self.game.build.build_id)), 'rb') as f:
             if not self.game.patch_loaded(f.read()):
                 raise pl.LiveError(f'The game is running without the current {mod.name} patch. Install or update '
                                    'the mod, tick it under Properties → Add-Ons, then restart the game.')
@@ -174,10 +175,12 @@ class ModsPage(Page):
             if not back and match is None:
                 raise pl.LiveError(f'"{name}" is not in the list.')
             game = self.live_game(mod)
+            if match is not None and table[match] in mod.new and not back and game.build.game != '3.0.0':
+                raise pl.LiveError(f'{match} is only in game 3.0.0.')
             if match is not None and not experimental:
                 # the button combo keeps using the last Pokémon, not an experimental form; ZL + D-pad Left / Right
                 # go on from its place in the A-Z list
-                game.select(table[match], sorted(table, key=str.lower).index(match) + 1)
+                game.select(table[match])
             game.transform(0 if back else table[match])
         except (pl.LiveError, OSError) as e:
             W.set_role(state, 'warn')

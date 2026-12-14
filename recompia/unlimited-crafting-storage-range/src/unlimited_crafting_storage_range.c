@@ -1,8 +1,9 @@
 /* Unlimited Crafting Storage Range for Recompia (Modtopia code mod). GPL-3.0-or-later.
  *
  * The same mod as the emulator version (mods/unlimited-crafting-storage-range: an IPS patch), rebuilt on Modtopia. Every
- * code patch of the IPS is a take_over hook point here (mod.toml). All offsets are for game 2.0.1 (main build
- * 76a489f3bd3642fa), the build the emulator version targets.
+ * code patch of the IPS is a take_over hook point here (mod.toml). Since 1.2.0 one library runs on game
+ * 2.0.1 (main build 76a489f3bd3642fa, the one the emulator version targets) and 3.0.0 (24b7f2793553d9d2): layout.h has the
+ * places that differ. The addresses and offsets in the comments here are 2.0.1's.
  *
  * Crafting stations use the boxes in a 9-entry list on the player (P+0xAABC, 8 bytes each: u32 packed grid position,
  * u16 storage index, u8 storage kind, u8 flags). The game fills it with a scan of the one-block ring around the station
@@ -24,25 +25,12 @@
 
 #include <stdatomic.h>
 #include <stdint.h>
+#include <string.h>
+
+#include "layout.h"
 
 MT_DECLARE_MOD()
 
-/* ---------------------------------------------------------------- game offsets (main-relative, 2.0.1) */
-#define G_HOLDER   0x3561928ull   /* u64: player holder (+0x30 / +0x38 = player objects) */
-#define G_SAVE     0x3483B60ull   /* GOT: pointer to the save-data root pointer */
-#define G_MGR      0x35616F0ull   /* u64: gimmick manager (+0x46D0 = std::map position -> gimmick) */
-#define T_SIZE     0x280BAF0ull   /* u16[kind]: slots per storage instance */
-#define T_BASE     0x280BB2Eull   /* u16[kind]: first slot of the kind */
-#define T_NINST    0x280BB6Cull   /* u16[kind]: registry entries per kind */
-#define T_REGBASE  0x280BBAAull   /* u16[kind]: first registry entry of the kind */
-#define SCRATCH    0x3D14E00ull   /* unused bss: the original range functions write their own answer here instead */
-#define F_IS_GUEST      0x207D4ull
-#define F_PLAYER_BY_IDX 0x2815C4ull
-#define F_ADD_BOX       0x7526C0ull  /* (station, gimmick, w2 flag, w3 player): adds one storage gimmick to the list */
-
-#define REGISTRY   0xA0EE28ull    /* save + this: placed-container registry, 16 bytes each (+8 x,y,z u16, +0xE bit0 placed) */
-#define GIMMICK_MAP 0x46D0ull
-#define LIST       0xAABCull      /* player + this: the station's box list */
 #define LIST_N     9
 #define ALL        0xFFFE
 #define NONE       0xFFFD
@@ -72,7 +60,7 @@ static uint64_t call(uint64_t fn, uint64_t x0, uint64_t x1, uint64_t x2, uint64_
 /* The storage kind a gimmick reports (vfunc 0x270: the one the game's add-box function writes to the list). */
 static uint32_t gimmick_kind(uint64_t g) {
     uint64_t vt = r64(g);
-    return vt ? (uint32_t)call_abs(r64(vt + 0x270), g, 0, 0, 0) & 0xFF : 0;
+    return vt ? (uint32_t)call_abs(r64(vt + VF_KIND), g, 0, 0, 0) & 0xFF : 0;
 }
 
 /* The player whose list the station fills: the local one (flag bit 0), or a remote player by index. */
@@ -80,8 +68,8 @@ static uint64_t list_owner(uint64_t station, uint32_t flag, uint32_t who) {
     uint64_t holder = r64(MAIN + G_HOLDER);
     if (!holder) return 0;
     if (!(flag & 1)) return call(F_PLAYER_BY_IDX, holder, (uint64_t)(int64_t)(int8_t)who, 0, 0);
-    if ((r16(station + 10) & 0x2000) && (call(F_IS_GUEST, station, flag, who, 0) & 1)) return r64(holder + 0x38);
-    return r64(holder + 0x30);
+    if ((r16(station + 10) & 0x2000) && (call(F_IS_GUEST, station, flag, who, 0) & 1)) return r64(holder + H_PLAYER + 8);
+    return r64(holder + H_PLAYER);
 }
 
 /* The gimmick standing at a grid position (the game's std::map of gimmicks by position), 0 if none. */
@@ -193,6 +181,10 @@ static int h_range_take(MtHookCtx *c, void *u) {
 /* ---------------------------------------------------------------- entry */
 MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
     H = host, M = mod;
+    if (!layout_set(H->game_version)) {
+        mt_logf(H, M, MT_LOG_ERROR, "made for game 2.0.1 and 3.0.0, not %s", H->game_version ? H->game_version : "?");
+        return MT_ERR;
+    }
     MAIN = H->module_base("main");
     if (!MAIN) {
         H->log(M, MT_LOG_ERROR, "no main module");
@@ -209,6 +201,6 @@ MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
             return MT_ERR;
         }
     }
-    H->log(M, MT_LOG_INFO, "ready: crafting stations use every storage box, at any distance");
+    mt_logf(H, M, MT_LOG_INFO, "ready for game %s: crafting stations use every storage box, at any distance", H->game_version);
     return MT_OK;
 }

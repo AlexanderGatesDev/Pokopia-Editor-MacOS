@@ -54,6 +54,7 @@ VIEW_MODES = [('all', 'All heights', 'Show everything (L: one layer)'),
               ('below', 'Look inside', 'Hide everything above the height on the right'),
               ('layer', 'One layer', 'One height at a time; painting puts blocks there (L)')]
 ROT_NAMES = ['0°', '90°', '180°', '270°']
+PLACE_AS = {649: 1158, 1651: 2971, 2645: 1352}     # item -> the variation the game itself places, when it is not the first
 ZONE_GLYPH = {'island': 'map', 'center': 'home', 'dream': 'star', 'plot': 'pin'}
 
 
@@ -2870,6 +2871,8 @@ class MapPage(Page):
             have = {h.type for h in self.view_data.isl.habitats}
         for key, r in sorted(self.recipes.items(), key=lambda kv: kv[1]['name'].lower()):
             needs = self.recipe_needs(r)
+            if not self.knows('habitat', r.get('type')):
+                continue
             if q and q not in r['name'].lower() and not any(q in n.lower() for n in needs):
                 continue
             item = next((p['item'] for p in r['parts'] if p['kind'] == 'item'), 0)
@@ -3022,7 +3025,7 @@ class MapPage(Page):
         sel = None
         for item, var, (w, h, d) in items:
             name = ps.item_name(item)
-            if q and q not in name.lower():
+            if q and q not in name.lower() or not self.knows('variation', var):
                 continue
             it = QListWidgetItem(QIcon(self.app.assets.item(item, 40)), '')
             it.setData(Qt.UserRole, (item, var))
@@ -3035,11 +3038,20 @@ class MapPage(Page):
         self.place_grid.blockSignals(False)
         self._place_filled = True
 
+    def knows(self, kind, i):
+        if self.view_data:
+            return self.view_data.isl.knows(kind, i)
+        return not self.app.save or self.app.save.common.knows(kind, i)
+
     def placeable(self):
         if not hasattr(self, '_placeable'):
             seen, out = set(), []
             px.map_part(0)
-            for var, (base, item, w, h, d, _) in sorted(px._MAP_PARTS.items()):
+            newer = ps.NEW_IN_300.get('variation', ())
+            # an item's first variation, but one the older game knows before the ones 3.0.0 added
+            for var, (base, item, w, h, d, *_) in sorted(px._MAP_PARTS.items(), key=lambda v: (v[0] in newer, v[0])):
+                if PLACE_AS.get(item, var) != var:
+                    continue
                 if item and item not in seen and ps.item_name(item) and not ps.item_name(item).startswith('Item '):
                     seen.add(item)
                     out.append((item, var, (max(1, w), max(1, h), max(1, d))))
@@ -3065,7 +3077,7 @@ class MapPage(Page):
         rows = sorted(pi.paintable_blocks(), key=lambda t: (t[2], ps.item_name(t[1]).lower()))
         for bid, item, kind in rows:
             name = ps.item_name(item)
-            if q and q not in name.lower():
+            if q and q not in name.lower() or not self.knows('item', item):
                 continue
             it = QListWidgetItem(QIcon(self.app.assets.item(item, 36)), '')
             it.setData(Qt.UserRole, bid)
@@ -3466,6 +3478,7 @@ class MapPage(Page):
 
     # ---------- islands ----------
     def save_changed(self):
+        self._place_filled = self._blocks_filled = False     # what can be placed depends on the save's game version
         self.view_data, self.area = None, None
         self.selection, self.sel_habitat, self.sel_box = [], None, None
         self.view_mode = 'all'
@@ -3594,7 +3607,16 @@ class MapPage(Page):
             elif self.view_mode == 'layer':
                 self.ensure_layer_pm(v)
             self.height_bar.sync()
-            self.update_tool_panels()
+            self._place_filled = self._blocks_filled = False
+            if not self.knows('variation', self.place_var):
+                self.place_var = None
+                self.place_info.clear()
+            if not self.knows('item', pi.block_item(self.paint_block)):
+                self.paint_block = 3
+            if self.recipe and not self.knows('habitat', self.recipe.get('type')):
+                self.recipe = None
+                self.recipe_info.clear()
+            self.set_tool(self.tool)
         self.update_markers()
         self.update_side()
         self.update_zones()

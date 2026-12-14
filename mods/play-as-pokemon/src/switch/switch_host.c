@@ -1,7 +1,7 @@
 /* The "host" of the Switch / emulator build of Play as Pokemon: what Modtopia does for the Recompia mod, done inside the game.
  *
- * build_emulator.py links this with play_as_pokemon.c (compiled with PAP_SWITCH) and the hook trampolines into an unused function
- * of main (main+0x6B32C0, which nothing calls or points to), and the mod's variables into unused bss (main+0x3D15000..). Every
+ * build_emulator.py links this with play_as_pokemon.c (compiled with PAP_SWITCH) and the hook trampolines into two spare
+ * functions of main, and the mod's variables into unused memory behind main's own (build_emulator.py has the places). Every
  * address is reached PC-relative, so it runs wherever the system loads main.
  *
  *   memory      plain loads and stores (addresses outside the 39-bit user range are refused)
@@ -70,7 +70,7 @@ __asm__(".text\n.p2align 2\n.type sw_call_asm, %function\nsw_call_asm:\n"
         "  mov x19, x1\n  mov x16, x0\n"
         "  ldp q0, q1, [x19, #64]\n  ldp q2, q3, [x19, #96]\n  ldp q4, q5, [x19, #128]\n  ldp q6, q7, [x19, #160]\n"
         "  ldp x0, x1, [x19]\n  ldp x2, x3, [x19, #16]\n  ldp x4, x5, [x19, #32]\n  ldp x6, x7, [x19, #48]\n"
-        "  blr x16\n"
+        "  stp xzr, xzr, [sp, #-16]!\n  blr x16\n  add sp, sp, #16\n"   /* a 9th argument, always 0: main+0x29BF00 of 3.0.0 reads one */
         "  stp x0, x1, [x19]\n  stp x2, x3, [x19, #16]\n  stp x4, x5, [x19, #32]\n  stp x6, x7, [x19, #48]\n"
         "  stp q0, q1, [x19, #64]\n  stp q2, q3, [x19, #96]\n  stp q4, q5, [x19, #128]\n  stp q6, q7, [x19, #160]\n"
         "  mov w0, #0\n  ldr x19, [sp, #16]\n  ldp x29, x30, [sp], #32\n  ret\n"

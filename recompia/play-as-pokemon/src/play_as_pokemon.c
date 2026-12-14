@@ -2,8 +2,9 @@
  *
  * The same mod as the emulator version (mods/play-as-pokemon: an IPS patch plus a cheat file), rebuilt on Modtopia:
  * every code patch of the IPS is a take_over hook point here (mod.toml), and the cheat's button combos and memory writes
- * run in the player's per-frame hook with the player's pad (pad_read). All offsets are for game 2.0.1 (main build
- * 76a489f3bd3642fa), the same build the emulator version targets.
+ * run in the player's per-frame hook with the player's pad (pad_read). Since 1.8.0 one library runs on game 2.0.1 (main build
+ * 76a489f3bd3642fa, the one the emulator version targets) and 3.0.0 (24b7f2793553d9d2): layout.h has the places that differ. The
+ * addresses and offsets in the comments below are 2.0.1's.
  *
  * The state the IPS kept in the game's memory (main+0x3D14C00..) lives in this library instead:
  *   g_form       the form the player is turned into (a character-definition ID, 0 = not transformed)
@@ -46,6 +47,7 @@
 #endif
 
 #include "forms.h"
+#include "layout.h"
 
 MT_DECLARE_MOD()
 
@@ -53,77 +55,41 @@ MT_DECLARE_MOD()
    (build_emulator.py places .text2.* there). Nothing on Recompia. */
 #ifdef PAP_SWITCH
 #define CAVE2_FN __attribute__((section(".text2.moved"), noinline))
-#define CAVE3_FN __attribute__((section(".text3.moved"), noinline))   /* 1.7.14: the third cave (build_emulator.py) */
+#define CAVE3_FN CAVE2_FN   /* up to 1.7.19 in a third place, which the game runs at start-up (a static initialiser): not any more */
 #else
 #define CAVE2_FN
 #define CAVE3_FN
 #endif
 
 /* ---------------------------------------------------------------- game offsets (main-relative, 2.0.1) */
-#define PLAYER_GLOBAL 0x3561928ull   /* [[main+0x3561928] + 0x30] = the player character */
-#define ENTITY_TABLE  0x356A778ull   /* [[main+0x356A778] + 0x58] = the player's entity */
-#define MGR_GLOBAL    0x3561738ull   /* [main+0x3561738] + 0x8C830 = the animation package manager */
-#define MOTION_DAT    0x35619E8ull   /* [main+0x35619E8] = the motion-set table (+0x18 entries, +0x20 count, +0x22 used) */
-#define FN_MSET_ACQ   0x8D11C0ull    /* (x0, w1 resource): acquire a motion set, binding its animations on the first use */
-#define FN_MSET_REL   0x8D1380ull    /* (x0, w1 resource, w2 0): release it */
-#define FN_PKG_REQ    0x8D20A0ull    /* (mgr, w1 package): request an animation package */
-#define FN_PKG_READY  0x8D1130ull    /* (mgr, w1 package) -> w0 1 when loaded */
-#define FN_PKG_REL    0x8D2420ull    /* (mgr, w1 package, w2 0): release it */
-#define MGR_OFFSET    0x8C830ull
-#define PKG_MAP       0x4E08ull      /* mgr + 0x4E08: u16 package per resource ID */
-#define GAME_MGR      0x3561710ull   /* [main+0x3561710] = the game manager: +0x8C its permission mask, 0 until the world is up */
-#define GM_PERMISSIONS 0x8C
 
 /* player character */
-#define P_STATE       0x3778   /* the state machine RequestState gets (x0) */
-#define P_FORM_NOW    0x5A44   /* u16 current form */
-#define P_FORM_WANT   0x5A46   /* u16 desired form */
-#define P_REQ_STATE   0x3788   /* u16 pending state */
-#define P_REQ_ANIM    0x378A   /* u16 transition animation */
-#define P_REQ_GO      0x378C   /* u8 request */
-#define P_ISDITTO     0x378D   /* u8 set by the game for every form but the human */
 #define TRANSFORM_ANIM 0x3B2
 #define HUMAN 1
 #define HUMAN_RES 1    /* the human model's animation resource: the game's own, never loaded or released by the mod */
 #define FORM_MAX 1000  /* the player update applies a pending state 1..1000 */
 
 /* character definitions (1.6): the record of a form, as the model setup (main+0x27CAD0) and main+0x276764 find it */
-#define DB_GLOBAL     0x35618F0ull   /* [main+this] = the game's data tables: +0x2B70 how many, table i at +0x10 + 8 * i */
-#define DEF_TABLE     0x7B0          /* the character definitions, table 0xF6 (the game takes table 0 when there are fewer) */
-#define DEF_DEFAULT   0x35B63C0ull   /* main+this = the data of a record that has none of its own (record +8 = 0) */
-#define DEF_MODEL_PKG 0xC6           /* u16 the model's package: the model build (main+0x69DBE0) builds nothing until it is loaded */
-#define DEF_RES       0xD8           /* u16 the animation resource (motion set) */
 #define PKG_MAX       0x3FF          /* package ids 1..0x3FF */
 
 /* player entity (flying) */
 #define E_MOTION 0x228   /* current motion record */
 #define E_MSET   0x260   /* motion set: +0xC8 records, +0xD0 count */
-#define E_VY     0xBCC   /* vertical speed, cm per frame */
-#define E_Y      0xBE4   /* height */
 #define MOTION_IDLE  1
 #define MOTION_HOVER 7
 #define INFO_FLYING  0x22
 
 /* abilities (1.3) */
-#define FN_GROW       0x1F1200ull    /* (farm, s16 cell[3]) -> w0 1: crops and plants in a plus shape around the cell grew a stage */
-#define FN_OBJECT_ACT 0x77CEA0ull    /* (objects, u16 *by, x, y, z, w5 0) -> bit 0: the object placed at the cell reacted (vfunc 0x118: burn) */
-#define FIELD         0x35616F8ull   /* [main+this] = the field manager; + FARM = its crops and plants */
 #define FARM          0x11058ull
-#define OBJECTS       0x35616F0ull   /* [main+this] = the placed objects */
-#define P_ACTIONS     0x18B8         /* the player's action controller; its +0x984 = the action playing (u16) */
 #define A_CURRENT     0x984
-#define P_ID          0x27FE         /* u16 the character's id */
 #define VF_POSITION   0x140          /* player vfuncs: position (q0 = x, y, z), yaw (s0, radians), request an action */
 #define VF_YAW        0x18
-#define VF_REQUEST    0x338
 #define ACT_BURN      700            /* the residents' specialty actions: on the player they play the animation only */
 #define ACT_WATER     703
 #define ACT_GROW      706
-#define FN_WATER      0x3694C0ull    /* (&cell, power 1, by the player 1, 0, waterer's id, 0) -> w0 1: soil / plants / basin watered (Water Gun's) */
 #define BURN_HANDLER  120            /* the Burn action's handler: what a resident's Burn passes as w5 (object vfunc 0x118) */
 #define POWER_HANDLER 122            /* Generate's (action 709): w5 'z' = object vfunc 0x120, a light or machine is powered */
 #define BUBBLE_HANDLER 121           /* action 705's handler: Water's Bubble, 13 cells around the target (sludge, crops) */
-#define FN_BUBBLE     0x5A60E0ull    /* its execute (handler, controller, args): the owner must be a town Pokemon */
 #define ACT_GENERATE  709
 #define ACT_BUBBLE    705            /* a resident's Bubble: the animation for it */
 #define ACT_HEADBUTT  917            /* a fruit tree's "Headbutt" prompt asks the player for it (tree vfunc 0x28, message 0x400) */
@@ -131,19 +97,11 @@ MT_DECLARE_MOD()
 #define ACT_PICK_UP      877   /* 1.7.12: picking up an item (motion 745 on the ground) */
 #define ACT_TRANSFORM 946            /* a form change (in a Pokemon form it plays the form's stand-in motion: Cramorant 242) */
 #define A_MOTION      0x9DA          /* action controller: the motion its last action started (u16, main+0x27DA60) */
-#define FN_HIT_OBJECT 0x77CAA0ull    /* (objects, w1 kind 1..0xFFF, x, y, z, by, w6 hit type) -> the object anchored at the cell: its
-                                        vfunc 0x1F8(obj, type, by); a tree's (main+0x7A97F0) shakes for type 2 and drops its fruit */
 #define HIT_HEADBUTT  2
-#define TREE_VT       0x32669B0ull   /* a fruit tree's vtable */
 #define ACT_HUMAN_ZR  881           /* what the game starts on ZR when isDitto is 0 (an emote-like motion on a Pokemon): see "interacting" */
-#define FN_END_ACTION 0x27E804ull    /* (action controller, 1) the game's cancel of the action playing (what its cancel vfunc 0x27E770, e.g. a
-                                        jump, does): the owner's vfunc 0xC0, the handlers' end, the controller's action 0 */
-#define FN_HAS_LAYER  0x38DF8ull     /* (world, &u8 kind, &cell) -> 1: the cell holds a block of that kind (a query) */
-#define WORLD         0x34EFC98ull   /* [main+this] = the world's blocks */
 #define SLUDGE        8              /* the block kind Bubble works on (the sludge on Bleak Beach) */
 #define RESIDENT_IDS  0x2            /* a character id's top nibble: 1 players, 2 the town's Pokemon */
 #define PLAYER_IDS    0x1
-#define SLOT          0x3D14D00ull   /* unused bss (the crafting range mod uses +0xE00): the test slot, and the cell passed to the game */
 #define SLOT_MAGIC    0x42414B50u    /* "PKAB" */
 
 /* ---------------------------------------------------------------- state */
@@ -239,7 +197,7 @@ static void wf(uint64_t a, float v) { H->mem_write(a, &v, 4); }
 
 static uint64_t player(void) {
     uint64_t g = r64(MAIN + PLAYER_GLOBAL);
-    return g ? r64(g + 0x30) : 0;
+    return g ? r64(g + G_PLAYER) : 0;
 }
 /* 1 when a hooked function is working on the player's own character (x0 = the character) */
 static int is_player(uint64_t obj) {
@@ -316,8 +274,8 @@ static int motion_set_uses(uint64_t set) {   /* -1: no set, or not loaded (FN_MS
 static uint64_t def_record(uint16_t form) {
     uint64_t db = r64(MAIN + DB_GLOBAL), tbl, sub;
     uint32_t n = 0;
-    if ((uint16_t)(form - 1) >= FORM_MAX || !db || !rd(db + 0x2B70, &n, 4)) return 0;
-    tbl = r64(db + (n < 0xF7 ? 0 : DEF_TABLE) + 0x10);
+    if ((uint16_t)(form - 1) >= FORM_MAX || !db || !rd(db + DB_COUNT, &n, 4)) return 0;
+    tbl = r64(db + (n <= DEF_TABLE ? 0 : 8ull * DEF_TABLE) + 0x10);
     sub = tbl ? call_at(vfunc(tbl, 0x38), tbl, 0) : 0;
     return sub ? call_at(vfunc(sub, 0x30), sub, form) : 0;
 }
@@ -342,12 +300,13 @@ static int form_by_name(const char *name) {
 #ifdef PAP_SWITCH
 #define say(fmt, a) ((void)0)   /* no message box */
 #else
-static void say(const char *fmt, const char *a) {
+static void say_for(double seconds, const char *fmt, const char *a) {
     if (!atomic_load(&g_messages) || !MT_HOST_HAS(H, notify) || !H->notify) return;
-    char t[160];
+    char t[200];
     snprintf(t, sizeof t, fmt, a);
-    H->notify(M, t, 2.5);
+    H->notify(M, t, seconds);
 }
+static void say(const char *fmt, const char *a) { say_for(2.5, fmt, a); }
 /* How to transform and turn back: ZL + L3, and the toggle key if one is set (F4 by default, 1.7.18) */
 static const char *turn_keys(void) {
     static char b[48];
@@ -388,17 +347,145 @@ static int mod_form(uint16_t f) { return f > HUMAN && f <= FORM_MAX && !game_for
 #define HOLDS       4
 #define RELEASE_MS  3000    /* a form's holds are given back this long after the character left it */
 #define LOAD_MAX_MS 15000   /* a form whose package has not loaded in this time is given up */
-enum { LOAD_WAIT, LOAD_READY, LOAD_FAILED };
+enum { LOAD_WAIT, LOAD_READY, LOAD_FAILED, LOAD_NO_ROOM, LOAD_STUCK };
 typedef struct {
     uint16_t form, res, pkg[2];   /* the form, its animation resource, its packages: the animations' and the model's (0: none) */
     uint8_t held[2], set, filled; /* package k requested by this mod; motion set acquired; res / pkg looked up */
-    uint8_t ready, pad;           /* LOAD_READY was logged */
+    uint8_t ready, no_room;       /* LOAD_READY was logged; not requested: LOAD_NO_ROOM or LOAD_STUCK (1.9.1) */
     uint32_t gen;                 /* g_reset_gen when taken */
     uint32_t asked, used;         /* ms clock: packages requested; the character last in or going into the form */
+#ifndef PAP_SWITCH
+    uint32_t looked;              /* when the room was last looked at */
+#endif
 } Hold;
 typedef struct { Hold h[HOLDS]; } Holds;
 static _Atomic uint32_t g_reset_gen = 1;
 static Holds g_holds;   /* the player's own: its update and model setup only */
+
+/* ---------------------------------------------------------------- room (1.9.1)
+ * The game keeps its textures, models and render targets in one graphics pool of fixed size (3.0.0: 3700 MB). Recompia makes the pool
+ * larger for a higher render resolution, but only up to 4095 MB, which is enough for 2880x1620 (Render Scale 150 %). At 4K (200 %) the
+ * render targets take about 550 MB more than that: 44 MB were left in a quiet house, and a player's full town was at 99 % at load.
+ * A Pokemon takes 4 to 21 MB (Alcremie 17). When one piece of it does not fit, the game's resource manager sets RES_FAILED, which nothing in the
+ * game ever clears: its loader thread then runs in circles, and no Pokemon, resident or object loads again until a restart. That is
+ * what players saw as "after Alcremie no other Pokemon shows" (reports of 2026-12-12, all at 4K; made to happen here 2026-12-13).
+ * 1.9.2: the pool gets the size Recompia meant to give it (see "a larger pool" below), so this is now the second line of defence.
+ * So the mod looks before it asks: a package that is not loaded yet is requested only when the free blocks hold it and
+ * GFX_SPARE_MB more (the game loads residents itself). When they do not, the player's last Pokemon is given back first (make_room).
+ * The pool: [[[main + RES_MGR] + 0xF0] + 0x18] + 0x48B8 (the same in 2.0.1 and 3.0.0); its free blocks are a list of { offset, size,
+ * next }, its used bytes are at +0x58. Most of a Pokemon is 1024 x 1024 textures, GFX_PIECE bytes each; a few forms have a larger one,
+ * which needs one block of that size (FORMS: mb in all, piece the largest, measured form by form).
+ * Not on a Switch or an emulator: there the pool is the console's, with room to spare. */
+#ifndef PAP_SWITCH
+#define RES_FLAGS     0x2C0
+#define RES_FAILED    0x80000000u
+#define GFX_PIECE     1399296ull
+#define GFX_BLOCKS    0xC400      /* the most blocks the pool can have */
+#define GFX_SPARE_MB  8
+#define ROOM_LOOK_MS  200         /* look again this often while there is no room */
+#define NO_ROOM(h)    ((h)->no_room)
+#define LOOK_AGAIN(h, now) (!NO_ROOM(h) || (now) - (h)->looked >= ROOM_LOOK_MS)
+static int loader_stuck(void) {
+    uint64_t m = r64(MAIN + RES_MGR);
+    uint32_t f = 0;
+    return m && rd(m + RES_FLAGS, &f, 4) && (f & RES_FAILED);
+}
+/* The MB that pieces of GFX_PIECE find in the pool, and its largest free block. -1: not known (no pool there, or it keeps changing). */
+static int gfx_room_mb(int *largest_mb) {
+    uint64_t m = r64(MAIN + RES_MGR), dev = m ? r64(r64(m + 0xF0) + 0x18) : 0, pool = dev ? dev + 0x48B8 : 0;
+    if (!pool || r64(pool) != MAIN + GFX_POOL_VT) return -1;
+    for (int t = 0; t < 3; t++) {
+        uint64_t used = r64(pool + 0x58), n = r64(pool + 0x30), pieces = 0, largest = 0;
+        struct { uint64_t at, size, next; } b;
+        int k = 0;
+        for (; n && k < GFX_BLOCKS && rd(n, &b, sizeof b); k++, n = b.next) {
+            pieces += b.size / GFX_PIECE;
+            if (b.size > largest) largest = b.size;
+        }
+        *largest_mb = (int)(largest >> 20);
+        if (!n && used == r64(pool + 0x58)) return (int)(pieces * GFX_PIECE >> 20);   /* else changed meanwhile by another thread */
+    }
+    return -1;
+}
+static int form_mb(uint16_t form, int *piece) {
+    *piece = GFX_PIECE_MAX;
+    for (int i = 0; i < FORM_COUNT; i++)
+        if (FORMS[i].id == form) return *piece = FORMS[i].piece, FORMS[i].mb;
+    return GFX_MB_MAX;
+}
+/* Is there room for the hold's packages (looked up, not requested yet)? Notes why not. */
+static int hold_room(Hold *h, uint64_t mgr, uint32_t now) {
+    int load = 0, was = h->no_room;
+    h->no_room = 0, h->looked = now;
+    for (int k = 0; k < 2; k++) load |= (uint16_t)(h->pkg[k] - 1) < PKG_MAX && !(uint32_t)game_call(FN_PKG_READY, mgr, h->pkg[k], 0);
+    if (!load) return 1;   /* the game has it loaded (one lives here): nothing more to load */
+    int largest = 0, piece, room = gfx_room_mb(&largest), need = form_mb(h->form, &piece);
+    if (loader_stuck()) h->no_room = LOAD_STUCK;
+    else if (room >= 0 && (room < need + GFX_SPARE_MB || largest < piece)) h->no_room = LOAD_NO_ROOM;
+    if (h->no_room != was || !h->no_room)
+        mt_logf(H, M, h->no_room ? MT_LOG_WARN : MT_LOG_INFO, "graphics memory: room for %d MB, largest block %d; %s needs %d + %d spare, a block of %d%s",
+                room, largest, form_name(h->form), need, GFX_SPARE_MB, piece, h->no_room == LOAD_STUCK ? ": the game ran out of it before and loads nothing any more" :
+                h->no_room ? ": not enough" : "");
+    return !h->no_room;
+}
+
+/* ---------------------------------------------------------------- a larger pool (1.9.2)
+ * Game 3.0.0 fills more of the pool than 2.0.1 did, and at 4K a player's grown town used all of it while the world loaded, before this
+ * mod asked for anything (report of 2026-12-13: 0 MB free, RES_FAILED already set; Recompia issue 1302 is the same without a mod). Nothing
+ * was left for the mod to give back, so looking first (1.9.1) could only refuse.
+ * Recompia's pkp_gfx_heap.cpp wants the console's pool + 160 bytes per pixel above 1080p, 4652 MB at 4K, but stops at 4095 MB because the
+ * game's allocator might keep 32-bit offsets. It does not (read in the code, 2.0.1 and 3.0.0): block offsets and sizes are u64
+ * (main+0x17A5700 / 0x18EB9A0), what it returns is stored as 64 bits by every caller, and the pool's storage is set with a u64 size
+ * (main+0x114A734). Recompia's own graphics layer takes pools up to 1 TB. So the mod adds what was cut off, at two places that
+ * run once, at boot, right after Recompia's own hooks have written their sizes:
+ *   gfx_arena  the memory setup (x1 = the sizes): the arena all graphics pools come from, at +0x48. First: a pool alone would not fit.
+ *   gfx_pools  the graphics setup (x1 = the config): the general pool's size at +0x38, this pool's at +0x98.
+ * Only when both hold exactly what Recompia writes for a render size whose pool it cut off; anything else (a lower resolution, a
+ * Recompia that no longer cuts it off) is left alone. The render size comes from the general pool: + 56 bytes per pixel, whole MB. */
+#define MB              0x100000ull
+#define GENERAL_POOL    0x14C00000ull                                     /* the console's sizes */
+#define RT_POOL         (GAME_300 ? 0xE7400000ull : 0xDAC00000ull)
+#define ARENA           (GAME_300 ? 0x144407008ull : 0x137C07008ull)
+#define POOL_CAP        0xFFF00000ull                                     /* Recompia's limit */
+#define GENERAL_MAX_MB  333                                               /* + this many at 3840x2160, the largest render size it allows */
+static uint32_t g_pool_general_mb, g_pool_extra_mb;                       /* set by gfx_arena: what the general pool grew by, what this mod adds */
+/* The MB missing from the pool when Recompia made the general pool this many MB larger. 0: it was not cut off. */
+static uint32_t pool_missing_mb(uint64_t general_mb) {
+    if (!general_mb || general_mb > GENERAL_MAX_MB) return 0;
+    uint64_t want = RT_POOL + (general_mb * MB / 56 * 160 + MB - 1) / MB * MB;
+    return want > POOL_CAP ? (uint32_t)((want - POOL_CAP) / MB) : 0;
+}
+static int h_gfx_arena(MtHookCtx *c, void *u) {
+    (void)u;
+    uint64_t at = H->reg_get(c, 1) + 0x48, v = r64(at), least = ARENA + (POOL_CAP - RT_POOL);
+    if (g_pool_extra_mb || v <= least || (v - least) % MB) return MT_CONTINUE;
+    uint64_t general = (v - least) / MB;
+    uint32_t extra = pool_missing_mb(general);
+    if (!extra || H->mem_write(at, &(uint64_t){v + extra * MB}, 8) != MT_OK) return MT_CONTINUE;
+    g_pool_general_mb = (uint32_t)general, g_pool_extra_mb = extra;
+    return MT_CONTINUE;
+}
+static int h_gfx_pools(MtHookCtx *c, void *u) {
+    (void)u;
+    static int done;
+    uint64_t cfg = H->reg_get(c, 1), general = cfg ? r64(cfg + 0x38) : 0, rt = cfg ? r64(cfg + 0x98) : 0;
+    if (done || !g_pool_extra_mb) return MT_CONTINUE;
+    done = 1;
+    if (rt != POOL_CAP || general != GENERAL_POOL + g_pool_general_mb * MB) {
+        mt_logf(H, M, MT_LOG_WARN, "graphics memory: pools of %u and %u MB, not what was expected: left alone", (unsigned)(general / MB), (unsigned)(rt / MB));
+        return MT_CONTINUE;
+    }
+    w64(cfg + 0x98, rt + g_pool_extra_mb * MB);
+    mt_logf(H, M, MT_LOG_INFO, "graphics memory: the pool for textures and models is %u MB instead of %u, for this render resolution",
+            (unsigned)(rt / MB) + g_pool_extra_mb, (unsigned)(rt / MB));
+    return MT_CONTINUE;
+}
+#else
+#define NO_ROOM(h) 0
+#define LOOK_AGAIN(h, now) 1
+#define loader_stuck() 0
+#define hold_room(h, mgr, now) 1
+#endif
 
 static void hold_clear(Hold *h) { memset(h, 0, sizeof *h); }
 static void hold_release(Hold *h) {   /* gives back what this mod took for the form */
@@ -421,6 +508,7 @@ static void hold_fill(Hold *h, uint64_t rec, uint32_t now) {
     h->res = res;
     h->pkg[0] = res ? pkg_of(mgr, res) : 0;
     h->pkg[1] = model != h->pkg[0] ? model : 0;
+    if (!hold_room(h, mgr, now)) return;   /* 1.9.1: looked at again at a later look */
     for (int k = 0; k < 2; k++) {
         if ((uint16_t)(h->pkg[k] - 1) >= PKG_MAX) h->pkg[k] = 0;
         else game_call(FN_PKG_REQ, mgr, h->pkg[k], 0), h->held[k] = 1;
@@ -446,7 +534,7 @@ CAVE2_FN static Hold *hold_take(Holds *hs, uint16_t form, uint64_t rec, uint64_t
         h = free_one;
         h->form = form, h->gen = gen, h->asked = h->used = now;
     }
-    if (!h->filled) hold_fill(h, rec, now);
+    if (!h->filled && LOOK_AGAIN(h, now)) hold_fill(h, rec, now);
     h->used = now;
     return h;
 }
@@ -456,6 +544,7 @@ CAVE2_FN static Hold *hold_take(Holds *hs, uint16_t form, uint64_t rec, uint64_t
 CAVE2_FN static int hold_ready(Hold *h, uint64_t now_full) {
     uint32_t now = (uint32_t)now_full;
     uint64_t mgr = pkg_mgr();
+    if (NO_ROOM(h)) return NO_ROOM(h);
     if (!h->filled) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
@@ -465,7 +554,7 @@ CAVE2_FN static int hold_ready(Hold *h, uint64_t now_full) {
     if (!mgr) return LOAD_WAIT;
     for (int k = 0; k < 2; k++)
         if (h->held[k] && !(uint32_t)game_call(FN_PKG_READY, mgr, h->pkg[k], 0))
-            return now - h->asked > LOAD_MAX_MS ? LOAD_FAILED : LOAD_WAIT;
+            return loader_stuck() ? LOAD_STUCK : now - h->asked > LOAD_MAX_MS ? LOAD_FAILED : LOAD_WAIT;
     if (!h->set && h->res && motion_set_uses(motion_set(h->res)) >= 0) {
         game_call(FN_MSET_ACQ, mgr, h->res, 0);
         h->set = 1;
@@ -505,7 +594,7 @@ static int prepare_model(MtHookCtx *c, Holds *hs, uint64_t ch, uint16_t form) {
         H->reg_set(c, 0, human);
     }
     H->reg_set(c, 8, res);
-    w16(H->reg_get(c, 25) + 0xE94, res);
+    w16(H->reg_get(c, 25) + C_MODEL_RES, res);
     w16(ch + P_FORM_NOW, HUMAN);   /* vfunc 0x1D0, which the rest of the setup asks */
     w8(ch + P_ISDITTO, 0);
     return 1;
@@ -533,12 +622,26 @@ static void request_form(uint64_t P, uint16_t form) {
     g_load = 0;
     request(P, form);
 }
+#ifndef PAP_SWITCH
+/* 1.9.0: game 3.0.0 has 25 forms more. On 2.0.1 their definitions are empty (an invisible player), so there they are refused. */
+static int form_missing(uint16_t id) {
+    for (int i = 0; !GAME_300 && i < FORM_COUNT; i++)
+        if (FORMS[i].id == id) return FORMS[i].new_300;
+    return 0;
+}
+#else
+#define form_missing(id) 0
+#endif
 static void transform(uint64_t P, uint16_t form) {
+    if (form_missing(form)) {
+        say("Play as Pokemon: %s is only in game 3.0.0", form_name(form));
+        return;
+    }
     atomic_store(&g_form, form);
     g_wrong_since = g_revert_window = 0, g_reverts = 0;
     atomic_store(&g_interaction_at, 0);
     uint16_t id = 0;
-    r16(P + 0x27FE, &id);
+    r16(P + P_ID, &id);
     mt_logf(H, M, MT_LOG_INFO, "transform: player id 0x%x into %s (form %u)", id, form_name(form), form);
 #ifndef PAP_SWITCH
     {   /* 1.7.18: how to turn back, for players who never found it */
@@ -559,6 +662,29 @@ static void turn_back(uint64_t P) {
     g_wrong_since = 0;
     atomic_store(&g_interaction_at, 0);
 }
+#ifndef PAP_SWITCH
+/* 1.9.1: no room for the form. The Pokemon the player is now, and the ones before it, take as much: the player turns human, holds_tick
+   gives them back, and the next look finds their room. 1: wait for that. 0: nothing of the mod's is left to give back, and still no room. */
+#define ROOM_WAIT_MS 2000   /* the game unloads a package this long after it was given back, at most */
+static int make_room(uint64_t P, uint16_t form, uint64_t now) {
+    static uint64_t given;   /* when the mod last held another form's packages */
+    uint16_t cur = 0;
+    uint8_t go = 1;
+    int others = 0;
+    for (int i = 0; i < HOLDS; i++) {
+        const Hold *x = &g_holds.h[i];
+        others |= x->form && x->form != form && (x->held[0] || x->held[1]);
+    }
+    if (!others) return now - g_load_since < ROOM_WAIT_MS || now - given < ROOM_WAIT_MS;
+    given = now;
+    if (r16(P + P_FORM_NOW, &cur) && mod_form(cur) && rd(P + P_REQ_GO, &go, 1) && !go && now - g_last_request >= REQUEST_GAP_MS) {
+        mt_logf(H, M, MT_LOG_INFO, "giving %s back first to make room for %s", form_name(cur), form_name(form));
+        say("Play as Pokemon: making room for %s", form_name(form));
+        request(P, HUMAN);
+    }
+    return now - g_load_since < LOAD_MAX_MS;
+}
+#endif
 /* The player's update: the form waiting for its animations is requested once they are loaded. */
 static void load_tick(uint64_t P) {
     uint16_t form = g_load, cur = 0;
@@ -572,6 +698,9 @@ static void load_tick(uint64_t P) {
     Hold *h = hold_take(&g_holds, form, 0, now);
     int st = h ? hold_ready(h, now) : now - g_load_since > LOAD_MAX_MS ? LOAD_FAILED : LOAD_WAIT;
     if (st == LOAD_WAIT) return;
+#ifndef PAP_SWITCH
+    if (st == LOAD_NO_ROOM && make_room(P, form, now)) return;
+#endif
     if (st == LOAD_READY) {   /* one form change at a time, as ever */
         if (now - g_last_request < REQUEST_GAP_MS || !rd(P + P_REQ_GO, &go, 1) || go) return;
         g_load = 0;
@@ -579,8 +708,22 @@ static void load_tick(uint64_t P) {
         return;
     }
     g_load = 0;
-    mt_logf(H, M, MT_LOG_WARN, "%s (form %u): its animations did not load, staying as you are", form_name(form), form);
-    say("Play as Pokemon: %s could not be loaded", form_name(form));
+#ifndef PAP_SWITCH
+    if (st == LOAD_NO_ROOM || st == LOAD_STUCK) {
+        mt_logf(H, M, MT_LOG_WARN, "%s (form %u): %s. Render resolution (Render Scale) 1440p or lower leaves the game more", form_name(form), form,
+                st == LOAD_STUCK ? "the game ran out of graphics memory and loads nothing until a restart" : "no room in the game's graphics memory");
+        say_for(8.0, st == LOAD_STUCK ? "Play as Pokemon: the game ran out of graphics memory (%s). Save, set Render resolution to 1440p or lower, restart"
+                                      : "Play as Pokemon: no graphics memory left for %s. Set Render resolution to 1440p or lower and restart", form_name(form));
+        if (st == LOAD_STUCK && r16(P + P_FORM_NOW, &cur) && mod_form(cur)) {   /* this one is loaded: stay it, it would not come back */
+            atomic_store(&g_form, cur);
+            return;
+        }
+    } else
+#endif
+    {
+        mt_logf(H, M, MT_LOG_WARN, "%s (form %u): its animations did not load, staying as you are", form_name(form), form);
+        say("Play as Pokemon: %s could not be loaded", form_name(form));
+    }
     atomic_store(&g_form, 0);
     if (r16(P + P_FORM_NOW, &cur) && cur != HUMAN) request(P, HUMAN);
 }
@@ -653,7 +796,8 @@ static void cycle(int dir) {
     int at = -1;
     for (int i = 0; i < POKEMON_COUNT; i++)
         if (FORMS[i].id == cur) at = i;
-    at = at < 0 ? 0 : (at + dir + POKEMON_COUNT) % POKEMON_COUNT;
+    do at = at < 0 ? 0 : (at + dir + POKEMON_COUNT) % POKEMON_COUNT;
+    while (form_missing(FORMS[at].id));   /* the first one is in both games */
     uint16_t form = FORMS[at].id;
     atomic_store(&g_selected, form);
     if (atomic_load(&g_form) || g_want > 0) {   /* transformed: turn into it once the player stops flicking through */
@@ -895,9 +1039,6 @@ static void menu_tick(const MtPad *pad, uint32_t was, int key_menu) {
    is not the ability then. Found live 2026-11-23 (memory diffs, hands empty vs a block): P+0x53A8 is 2 in the item-in-hand
    mode (also in the moment between two items or after placing), u16 P+0x2AD8 the item held (0xFFFF none), P+0x36A0 the
    placement preview (flickers to 0 while the item changes). Any of them counts. */
-#define P_HAND_MODE   0x53A8   /* u32: 2 = item in hand */
-#define P_HAND_ITEM   0x2AD8   /* u16: item id, 0xFFFF = none */
-#define P_PREVIEW     0x36A0   /* u8: placement preview shown */
 CAVE2_FN static int item_in_hand(uint64_t P) {
     uint32_t mode = 0;
     uint16_t item = 0xFFFF;
@@ -910,14 +1051,12 @@ CAVE2_FN static int item_in_hand(uint64_t P) {
 /* 1.7.7.1: D-pad Down / Up are the game's in its menus. The game runs its field button handlers (main+0x312A98..0x312B20) only
    while the three bytes at P+0xA9EA are 0 (crafting sets +0xA9EA, a talk +0xA9EA and +0xA9EC); the main menu and the bag set
    P+0x53A8 to 1. Found live 2026-11-30 (re/live/fieldgate.py). */
-#define P_FIELD_BUSY  0xA9EA
 /* The Start menu sets none of those: the game's own "a menu is open" query FUN_A86D5C(pad 0) (called by the field button handler
    main+0x31618C) is: obj = [[main+0x3483FB8]]; open if [[obj+0x10F8]+8] != 0 or [obj+0x1240] != 0. Found live 2026-11-30
    (re/live/menuq.py: true exactly while the Start menu or the bag is open). */
-#define MENU_MGR_PTR  0x3483FB8ull
 static int game_menu_open(void) {
     uint64_t o = r64(r64(MAIN + MENU_MGR_PTR)), x = o ? r64(o + 0x10F8) : 0;
-    return o && ((x && r64(x + 8)) || r64(o + 0x1240));
+    return o && ((x && r64(x + 8)) || r64(o + MENU_OPEN_B));
 }
 static int in_field(uint64_t P) {
     uint8_t busy[3] = {1, 1, 1};
@@ -1063,13 +1202,13 @@ static void interact_tick(uint64_t P) {
    when the object's bit 13 of +10 is set and [main+0x3561880] + 0x232 is set (FUN_71000207d4), as both functions pick it.
    Confirmed in game 2026-11-22. */
 CAVE2_FN static int no_seat(MtHookCtx *c, int ask_reg, const char *what) {
-    uint64_t obj = H->reg_get(c, 0), g = r64(MAIN + PLAYER_GLOBAL), P = player(), net = r64(MAIN + 0x3561880ull);
+    uint64_t obj = H->reg_get(c, 0), g = r64(MAIN + PLAYER_GLOBAL), P = player(), net = r64(MAIN + NET_GLOBAL);
     uint16_t flags = 0, cur = 0;
     uint8_t second = 0;
     static uint64_t told;
     if (!P || !g || !rd(obj + 10, &flags, 2)) return MT_CONTINUE;
     if (((flags >> 13) & 1) && net) rd(net + 0x232, &second, 1);
-    if (r64(g + (second ? 0x38 : 0x30)) != P || !r16(P + P_FORM_NOW, &cur) || !mod_form(cur)) return MT_CONTINUE;
+    if (r64(g + G_PLAYER + (second ? 8 : 0)) != P || !r16(P + P_FORM_NOW, &cur) || !mod_form(cur)) return MT_CONTINUE;
     if (told != obj && !(H->reg_get(c, ask_reg) & 1)) {
         told = obj;
         mt_logf(H, M, MT_LOG_INFO, "no %s for %s (form %u): a Pokemon would be stuck there", what, form_name(cur), cur);
@@ -1085,7 +1224,6 @@ CAVE2_FN static int no_seat(MtHookCtx *c, int ask_reg, const char *what) {
    off. A Pokemon holds nothing, so for a transformed player nothing is attached (confirmed in game 2026-11-22).
    1.7.1: the same for the other players shown here as a Pokemon (Link Play): their pickups stuck to their Pokemon's face on this
    screen until they opened the bag (seen with three players, 2026-11-23). */
-#define P_ATTACH 0xFB0ull
 static int remote_shown(uint64_t ch);   /* Link Play, below */
 CAVE2_FN static int h_attach(MtHookCtx *c, void *u) {
     (void)u;
@@ -1111,8 +1249,6 @@ CAVE2_FN static int h_attach(MtHookCtx *c, void *u) {
    one already in it (turned into a Pokemon while drowning) is let out by drown_tick: the action ended, both marks cleared. */
 #define ACT_DROWN    875
 static uint16_t action_now(uint64_t P);   /* below */
-#define P_DROWNING   0x5A49
-#define P_DROWN_BITS 0x2427   /* bit 2 */
 static int h_drown(MtHookCtx *c, void *u) {
     (void)u;
     uint64_t P = player(), ch = H->reg_get(c, 0);
@@ -1182,7 +1318,7 @@ static int h_char_setup(MtHookCtx *c, void *u) {   /* strh w8, [x25, #0xe94]: w8
        rebuilt the model by itself. */
     uint16_t res = (uint16_t)H->reg_get(c, 8), form = atomic_load(&g_form), cur = 0;
     r16(P + P_FORM_NOW, &cur);
-    w16(H->reg_get(c, 25) + 0xE94, res);   /* the store this hook point replaces, first (the game repeats it) */
+    w16(H->reg_get(c, 25) + C_MODEL_RES, res);   /* the store this hook point replaces, first (the game repeats it) */
     if (!mod_form(cur)) return MT_CONTINUE;
     mt_logf(H, M, MT_LOG_DEBUG, "the player's model: animation resource %u (form %u)", res, cur);
     if (prepare_model(c, &g_holds, P, cur)) {
@@ -1248,6 +1384,13 @@ static void fly_measure(float wrote, float dy, float dt) {
    transitions test (+0x22 type 0x0B, +0x24 9 slow / 8 fast). The slow start has no way to the fast flight: pushing the stick
    further did nothing until its animation ended (1-2 s, measured live 2026-11-23 as Cramorant: motions 20 slow, 38 fast). So with
    the stick at FLY_FAST_STICK or more the mod moves a slow start on to the fast one. Both are read from the species' own hover. */
+/* A motion's transition (3.0.0 laid it out anew): the command it waits for, that command's argument, the motion it leads to */
+typedef struct { uint16_t cmd, to; uint8_t arg; } Transition;
+CAVE2_FN static int transition(uint64_t tr, Transition *t) {
+    t->cmd = 0;
+    return tr && rd(tr + TR_CMD, &t->cmd, GAME_300 ? 2 : 1) && rd(tr + TR_ARG, &t->arg, 1) && r16(tr + TR_TARGET, &t->to);
+}
+#define CMD_MOVE 0x0B   /* argument 9 slow, 8 fast */
 #define FLY_FAST_STICK 0.9f
 static uint64_t g_fs_hover, g_fs_slow, g_fs_fast;   /* kept only once both are found (a motion set's memory can be reused) */
 CAVE2_FN static void fly_starts(uint64_t recs, uint32_t count, uint64_t hover) {
@@ -1257,12 +1400,10 @@ CAVE2_FN static void fly_starts(uint64_t recs, uint32_t count, uint64_t hover) {
     uint16_t first = 0, n = 0;
     if (!tbl || !r16(hover + 0x70, &first) || !r16(hover + 0x72, &n) || n > 32) return;
     for (uint32_t k = first; k < (uint32_t)first + n; k++) {
-        uint64_t t = r64(tbl + 8 * k);
-        uint8_t cmd[4] = {0};
-        uint16_t to = 0;
-        if (!t || !rd(t + 0x22, cmd, 4) || !r16(t + 0xA, &to) || to >= count || cmd[0] != 0x0B) continue;
-        if (cmd[2] == 9 && !g_fs_slow) g_fs_slow = r64(recs + 8 * to);
-        if (cmd[2] == 8 && !g_fs_fast) g_fs_fast = r64(recs + 8 * to);
+        Transition t;
+        if (!transition(r64(tbl + 8 * k), &t) || t.to >= count || t.cmd != CMD_MOVE) continue;
+        if (t.arg == 9 && !g_fs_slow) g_fs_slow = r64(recs + 8 * t.to);
+        if (t.arg == 8 && !g_fs_fast) g_fs_fast = r64(recs + 8 * t.to);
     }
 }
 static int stick_far(float part) {
@@ -1286,17 +1427,15 @@ CAVE2_FN static int swim_starts(uint64_t rec, uint64_t recs, uint32_t count, uin
     *slow = *fast = 0;
     if (!tbl || !motion_kind(rec, &kind) || kind != INFO_SWIMMING || !r16(rec + 0x70, &first) || !r16(rec + 0x72, &n) || n > 32) return 0;
     for (uint32_t k = first; k < (uint32_t)first + n; k++) {
-        uint64_t tr = r64(tbl + 8 * k);
-        uint8_t cmd[4] = {0};
-        uint16_t to = 0;
+        Transition t;
         uint8_t tk = 0;
-        if (!tr || !rd(tr + 0x22, cmd, 4) || !r16(tr + 0xA, &to) || to >= count || cmd[0] != 0x0B) continue;
+        if (!transition(r64(tbl + 8 * k), &t) || t.to >= count || t.cmd != CMD_MOVE) continue;
         /* 1.7.18 test 3 (live, 2026-12-05): Totodile's moving swims (32 and 36, its swim into a wall) have 0x0B 9 / 8 to the WALK
            and RUN on land (13, 26: out of the water), so a moving swim was taken for the swim idle, which has no jump: R did nothing
            until the player stopped and the real idle (8) came back. The slow and fast starts must be swims. */
-        if (!motion_kind(r64(recs + 8ull * to), &tk) || tk != INFO_SWIMMING) continue;
-        if (cmd[2] == 9 && !*slow) *slow = r64(recs + 8 * to);
-        if (cmd[2] == 8 && !*fast) *fast = r64(recs + 8 * to);
+        if (!motion_kind(r64(recs + 8ull * t.to), &tk) || tk != INFO_SWIMMING) continue;
+        if (t.arg == 9 && !*slow) *slow = r64(recs + 8 * t.to);
+        if (t.arg == 8 && !*fast) *fast = r64(recs + 8 * t.to);
     }
     return *slow && *fast;
 }
@@ -1309,7 +1448,6 @@ CAVE2_FN static int swim_starts(uint64_t rec, uint64_t recs, uint32_t count, uin
    it: P+0x245E bit 1) used to go on in the flying animation under water: a Pokemon with a swim idle is put into it there. */
 #define SWIM_TOP_CMS   240.0f
 #define SWIM_UNDER_CM  10.0f     /* deeper than this under the surface: ZR rises instead of taking off or the ability */
-#define P_WATER        0x245E    /* bit 1: the feet in water */
 /* 1.7.3: swimming that starts under water. Turning into a swimmer under water (from a Pokemon that cannot swim, standing on the
    bottom, or from Ditto) puts the player straight into the swim idle where it is, and the game does not float it up from there
    (recorded live 2026-11-28, re/live/swimrec2_out.txt: form 356 at the bottom, y 2500 for 45 s). The surface used to be the
@@ -1421,12 +1559,11 @@ CAVE2_FN static void swim_jump_boost(uint64_t E, uint64_t cur, uint64_t recs, ui
 }
 static uint64_t motion_cmd_target(uint64_t rec, uint8_t cmd, uint64_t recs, uint32_t count) {   /* the motion a command leads to */
     uint64_t tbl = rec ? r64(rec + 0x68) : 0;
-    uint16_t first = 0, n = 0, to = 0;
+    uint16_t first = 0, n = 0;
     if (!tbl || !r16(rec + 0x70, &first) || !r16(rec + 0x72, &n) || n > 48) return 0;
     for (uint32_t k = first; k < (uint32_t)first + n; k++) {
-        uint64_t tr = r64(tbl + 8 * k);
-        uint8_t c = 0;
-        if (tr && rd(tr + 0x22, &c, 1) && c == cmd && r16(tr + 0xA, &to) && to < count) return r64(recs + 8ull * to);
+        Transition t;
+        if (transition(r64(tbl + 8 * k), &t) && t.cmd == cmd && t.to < count) return r64(recs + 8ull * t.to);
     }
     return 0;
 }
@@ -1460,9 +1597,8 @@ static int motion_has_cmd(uint64_t rec, uint8_t cmd) {   /* a transition of this
     uint16_t first = 0, n = 0;
     if (!tbl || !r16(rec + 0x70, &first) || !r16(rec + 0x72, &n) || n > 48) return 0;
     for (uint32_t k = first; k < (uint32_t)first + n; k++) {
-        uint64_t tr = r64(tbl + 8 * k);
-        uint8_t c = 0;
-        if (tr && rd(tr + 0x22, &c, 1) && c == cmd) return 1;
+        Transition t;
+        if (transition(r64(tbl + 8 * k), &t) && t.cmd == cmd) return 1;
     }
     return 0;
 }
@@ -1579,12 +1715,11 @@ static void swim_tick(uint64_t P) {   /* cave 1 since 1.7.7 (cave 2 full) */
    (tester clip 2026-12-03, Cramorant). FUN_6D6708 is the game's own motion change, what the motion player (main+0x6D0858) and the
    transitions end in: (motion part E+0x1B0, w1 the record's info +0x24 = the key of the set's table +0xD4, w2 0 = blend in), and
    it starts the clip with the record. The key is checked against the table first; when the call changes nothing, the old write. */
-#define FN_PLAY_MOTION 0x6D6708ull
 #define E_MOTION_PART  0x1B0
 CAVE3_FN static void play_motion(uint64_t E, uint64_t rec, uint32_t pos) {
     uint64_t set = r64(E + E_MSET), info = rec ? r64(rec + 8) : 0;
     uint16_t key = 0xFFFF, at = 0xFFFF;
-    if (set && info && r16(info + 0x24, &key) && key < 2000 && r16(set + 0xD4 + 2ull * key, &at) && at == pos) {
+    if (set && info && r16(info + INFO_KEY, &key) && key < 2000 && r16(set + 0xD4 + 2ull * key, &at) && at == pos) {
         MtCall c;
         memset(&c, 0, sizeof c);
         c.x[0] = E + E_MOTION_PART, c.x[1] = key;
@@ -1800,10 +1935,10 @@ CAVE2_FN static int grow_at(int16_t x, int16_t y, int16_t z) {   /* 1 something 
 CAVE2_FN static uint64_t town_pokemon(uint16_t form) {
     uint64_t t = r64(MAIN + ENTITY_TABLE), any = 0;
     uint16_t id, sp;
-    for (int i = 1; t && i < 0x4B; i++) {
+    for (int i = 1; t && i < (int)ENTITIES; i++) {
         uint64_t e = r64(t + 0x58 + 8ull * i), o = e ? r64(e + 0x10) : 0;
         if (!o || !r16(o + P_ID, &id) || id >> 12 != RESIDENT_IDS || !r64(o + P_ACTIONS)) continue;
-        if (r16(o + 0x398C, &sp) && sp == form) return o;
+        if (r16(o + P_SPECIES, &sp) && sp == form) return o;
         if (!any) any = o;
     }
     return any;
@@ -1837,8 +1972,8 @@ CAVE2_FN static int water_at(uint64_t P, int16_t x, int16_t y, int16_t z) {   /*
 /* Water's Bubble (what Piplup does to the sludge on Bleak Beach): the resident handler's execute, with a town Pokemon's action
    controller as its owner (it checks for one) and the cell as the argument. It reports nothing back: 1 called, -1 failed. */
 CAVE2_FN static int bubble_at(uint16_t form, int16_t x, int16_t y, int16_t z) {
-    uint64_t o = town_pokemon(form), ctl = o ? r64(o + P_ACTIONS) : 0, gm = r64(MAIN + GAME_MGR), ht = gm ? r64(gm + 0xA8) : 0;
-    uint64_t h = ht ? r64(ht + 0x4470 + 8ull * BUBBLE_HANDLER) : 0;
+    uint64_t o = town_pokemon(form), ctl = o ? r64(o + P_ACTIONS) : 0, gm = r64(MAIN + GAME_MGR), ht = gm ? r64(gm + GM_HANDLERS) : 0;
+    uint64_t h = ht ? r64(ht + HANDLER_TABLE + 8ull * BUBBLE_HANDLER) : 0;
     uint32_t args[5] = {(uint16_t)x, (uint16_t)y, (uint16_t)z, 0, 4};   /* x, y, z, no request to complete, 4 values */
     MtCall c;
     if (!ctl || !h || H->mem_write(MAIN + SLOT + 0x40, args, sizeof args) != MT_OK) return -1;
@@ -1883,6 +2018,52 @@ static int in_flight(void) {
     uint8_t kind = 0;
     return E && motion_kind(r64(E + E_MOTION), &kind) && kind == INFO_FLYING;
 }
+
+#ifndef PAP_SWITCH   /* the emulator build's caves are full */
+/* 1.9.4: Pokemon move at 1.5 times their own speed and can sprint, at 2 times. Every form has its own walk and run speed in its
+   definition; most Pokemon run below the human's 350 cm a second (Corsola 70), and a slow one stays slower than a fast one. The game
+   copies the form's two speeds to the player at each form change (2.0.1 main+0x263B44, 3.0.0 main+0x289A2C) and reads them every frame.
+   Sprinting: the human has a sprint motion, which moves faster. A Pokemon has none and never sprinted, so its run speed is raised while
+   the sprint is on. It starts and ends as the human's (seen live 2026-12-13): a click of the left stick while moving starts it, another
+   click or letting go of the stick ends it.
+   Ditto's own forms (Surf, Rollout, Glide, Magnet Rise, the blob) are left as the game has them.
+   On land only: swimming and flying keep the Pokemon's own. A speed that is neither the form's own nor the last one set here was changed by
+   something else (another mod) and is left alone. */
+#define SPEED_MOVE   1.5f   /* walking and running, times the form's own */
+#define SPEED_SPRINT 2.0f
+#define SPRINT_STICK 0.3f
+#define HUMAN_UNDERWATER 0xD0   /* the list's "Ditto (human form, underwater sounds)" */
+static int speed_is(float v, float w) { return v - w < 0.5f && w - v < 0.5f; }
+static void speed_tick(uint64_t P) {
+    static uint32_t was;
+    static int sprint;
+    static uint16_t of;         /* the form `own` was read for */
+    static float own[2], set[2];   /* walk, run: the form's own, and the last ones written */
+    uint32_t b = g_prev_buttons, click = b & ~was & MT_PAD_LSTICK;
+    uint16_t cur = 0, form = atomic_load(&g_form);
+    uint8_t kind = 0;
+    float now[2], to[2];
+    was = b;
+    if (!form || !r16(P + P_FORM_NOW, &cur) || cur != form || game_form(cur) || cur == HUMAN_UNDERWATER) { sprint = 0; return; }
+    if (cur != of) {
+        uint64_t rec = def_record(cur), d = rec ? def_data(rec) : 0;
+        if (!d || !rd(d + DEF_WALK, &own[0], 4) || !rd(d + DEF_RUN, &own[1], 4)) return;
+        own[0] *= 100.0f, own[1] *= 100.0f, of = cur, set[0] = set[1] = -1.0f;
+        mt_logf(H, M, MT_LOG_INFO, "speed: %s walks at %.0f and runs at %.0f, here at %.0f and %.0f", form_name(cur), own[0], own[1],
+                own[0] * SPEED_MOVE, own[1] * SPEED_MOVE);
+    }
+    uint64_t t = r64(MAIN + ENTITY_TABLE), E = t ? r64(t + 0x58) : 0;
+    int land = !E || !motion_kind(r64(E + E_MOTION), &kind) || (kind != INFO_SWIMMING && kind != INFO_FLYING);
+    if (!land || g_menu || !stick_far(SPRINT_STICK)) sprint = 0;
+    else if (click && !(b & MT_PAD_ZL)) sprint = !sprint;
+    to[0] = own[0] * (land ? SPEED_MOVE : 1.0f), to[1] = own[1] * (!land ? 1.0f : sprint ? SPEED_SPRINT : SPEED_MOVE);
+    if (!rd(P + P_WALK, now, 8)) return;
+    for (int i = 0; i < 2; i++) {
+        if (speed_is(now[i], to[i]) || !(speed_is(now[i], own[i]) || speed_is(now[i], set[i]))) continue;
+        wf(P + P_WALK + 4 * i, to[i]), set[i] = to[i];
+    }
+}
+#endif
 
 /* 1.7.13: Water sprays all three heights. The Water Gun's hit (FUN_71003694C0) answers 1 for any cell once the waterer's id is
    known (it does not tell whether anything got wet), so stopping at the first cell watered only the ground below the cell in
@@ -2151,14 +2332,14 @@ static Remote g_remote[REMOTE_MAX];
 static int online(void) {
     uint64_t gm = r64(MAIN + GAME_MGR);
     uint8_t f = 0;
-    return gm && rd(gm + 0x90, &f, 1) && (f & 1);   /* GameMgr.online, bit 0 */
+    return gm && rd(gm + GM_ONLINE, &f, 1) && (f & 1);   /* GameMgr.online, bit 0 */
 }
 /* GameMgr+0x90 bit 1: this game hosts the session (main+0xA40BC); bit 2: it joined someone's (main+0x376C4). A guest's game leaves
    world changes to the host: a fruit tree shaken there drops no fruit (main+0x7A82A0 spawns them only when not a guest). */
 CAVE2_FN static int session_role(void) {   /* 0 alone, 1 host, 2 guest */
     uint64_t gm = r64(MAIN + GAME_MGR);
     uint8_t f = 0;
-    if (!gm || !rd(gm + 0x90, &f, 1) || !(f & 1)) return 0;
+    if (!gm || !rd(gm + GM_ONLINE, &f, 1) || !(f & 1)) return 0;
     return f & 4 ? 2 : f & 2 ? 1 : 0;
 }
 static int remote_slot(uint64_t ch) {
@@ -2229,7 +2410,7 @@ static void remote_model(MtHookCtx *c, uint64_t ch, uint16_t res) {
     uint16_t cur = 0;
     r16(ch + P_FORM_NOW, &cur);   /* the model setup builds the current form (vfunc 0x1D0) */
     mt_logf(H, M, MT_LOG_INFO, "remote model id 0x%x: animation resource %u (form %u)", R->id, res, cur);
-    w16(H->reg_get(c, 25) + 0xE94, res);   /* as in h_char_setup: the store this hook point replaces, first */
+    w16(H->reg_get(c, 25) + C_MODEL_RES, res);   /* as in h_char_setup: the store this hook point replaces, first */
     if (!mod_form(cur) || !prepare_model(c, &R->holds, ch, cur)) return;
     mt_logf(H, M, MT_LOG_INFO, "remote player id 0x%x: %s (form %u) built before its animations were loaded: as the human until they are",
             R->id, form_name(cur), cur);
@@ -2278,6 +2459,10 @@ static void remote_tick(uint64_t ch) {
     if (mod_form(want)) {   /* its animations first */
         Hold *h = hold_take(&R->holds, want, 0, now);
         int st = h ? hold_ready(h, now) : LOAD_WAIT;
+#ifndef PAP_SWITCH
+        if (st == LOAD_NO_ROOM || st == LOAD_STUCK)   /* 1.9.1: room may still come */
+            st = (uint32_t)now - h->asked > LOAD_MAX_MS ? LOAD_FAILED : LOAD_WAIT;
+#endif
         if (st == LOAD_FAILED) {
             mt_logf(H, M, MT_LOG_WARN, "remote player id 0x%x: %s (form %u) did not load, not shown", R->id, form_name(want), want);
             R->asked = want, R->tries = REMOTE_TRIES;
@@ -2346,7 +2531,7 @@ CAVE2_FN static int hit_at(int16_t x, int16_t y, int16_t z, uint32_t type) {   /
 /* The object anchored at the cell (the placed objects' map at objects+0x46D0: node +0 left, +8 right, +0x20 key x | y << 16 |
    z << 32, +0x28 the object), as FN_HIT_OBJECT finds it. 0: none */
 CAVE2_FN static uint64_t object_at(int x, int y, int z) {
-    uint64_t objects = r64(MAIN + OBJECTS), head = objects + 0x46D0, best = head, node = objects ? r64(head) : 0;
+    uint64_t objects = r64(MAIN + OBJECTS), head = objects + OBJ_MAP, best = head, node = objects ? r64(head) : 0;
     uint64_t key = (uint64_t)(uint16_t)x | (uint64_t)(uint8_t)y << 16 | (uint64_t)(uint16_t)z << 32;
     if (x < 0 || y < 0 || y > 0xFF || z < 0) return 0;
     for (int n = 0; node && n < 64; n++) {
@@ -2421,7 +2606,7 @@ CAVE2_FN static int hb_global(uint16_t g) {
 CAVE2_FN static uint16_t motion_global(uint64_t rec) {   /* the global motion id a record plays (0: unknown) */
     uint64_t info = rec ? r64(rec + 8) : 0;
     uint16_t g = 0;
-    if (info) r16(info + 0x36, &g);
+    if (info) r16(info + INFO_GLOBAL, &g);
     return g;
 }
 CAVE2_FN static int standins(uint64_t E, uint16_t *ids, int max) {   /* the stand-in motion ids of an entity's motion set */
@@ -2434,8 +2619,8 @@ CAVE2_FN static int standins(uint64_t E, uint16_t *ids, int max) {   /* the stan
         uint64_t r = r64(recs + 8ull * i), info = r ? r64(r + 8) : 0;
         uint16_t g = 0, v[3] = {0};
         uint32_t own = 0;
-        if (!info || !r16(info + 0x36, &g) || !hb_global(g)) continue;
-        rd(r, &own, 4), r16(info + 0x24, &v[1]), r16(info + 0x3A, &v[2]);
+        if (!info || !r16(info + INFO_GLOBAL, &g) || !hb_global(g)) continue;
+        rd(r, &own, 4), r16(info + INFO_KEY, &v[1]), r16(info + INFO_VARIANT, &v[2]);
         v[0] = (uint16_t)(own < 2000 ? own : 0);
         for (int k = 0; k < 3 && n < max; k++) {
             int dup = v[k] < 1 || v[k] >= 2000;
@@ -2535,7 +2720,7 @@ CAVE2_FN static uint32_t remote_motion(uint64_t ch, Remote *R) {
     if (!t) return 0;
     if (!R->ent || r64(R->ent + 0x10) != ch) {
         R->ent = 0;
-        for (int i = 1; i < 0x4B && !R->ent; i++) {
+        for (int i = 1; i < (int)ENTITIES && !R->ent; i++) {
             uint64_t e = r64(t + 0x58 + 8ull * i);
             if (e && r64(e + 0x10) == ch) R->ent = e;
         }
@@ -2686,11 +2871,6 @@ CAVE3_FN static void air_act_tick(uint64_t P) {
    idle) and still held when the talk ends is put away once. Food held before the talk is left alone. A dialogue is a chain of
    talk segments with a frame or two of idle between them (giftrec_out1.txt); putting the food away in such a gap ended the
    dialogue after one line, so the talk must stay idle for GIFT_IDLE_MS first. */
-#define P_FOOD_HELD   0x5AF7   /* u8: 1 = holding food (a gift shown) */
-#define P_PUT_AWAY    0x5A3D   /* u8: request: put the held item away */
-#define P_TALK_SLOT   0x5A39   /* u8: the player's talk slot */
-#define TALK_PTR      0x35650F8ull
-#define TALK_SIZE     0x2010
 #define TALK_IDLE     0xFFFFFFFFu
 #define GIFT_IDLE_MS  500
 static uint8_t g_gift_was_food, g_gift_pending;
@@ -2737,11 +2917,8 @@ CAVE2_FN static void gift_tick(uint64_t P) {
  * +0x36 follower, +0x38 1 add / 0 remove) that the host's handler main+0x5519BC (only on the host) turns into the same calls; the
  * host's online add 0x6587E0 / remove 0x658560 check the leader is a player (vfuncs 0x1E0, 0x3F0, slot 0x4A8 <= 3), never its
  * form. The mod only stands in for the two motion events, on the local player, so a guest goes through the game's own path. */
-#define FN_FOLLOW_EVENT  0x2DF220ull   /* player vfunc 0x220 (player, w1 event): 47 = every follower in range goes back */
-#define P_KIND_OVERRIDE  0x59EC        /* u8: motion kind vfunc 0x228 returns when 1..100 */
 #define KIND_FOLLOW      46
 #define EVENT_STOP       47
-#define FOLLOW_MGR       0x35659F8ull  /* the follow manager: +0x148 follower ids, +0x150 count */
 #define ACT_FOLLOW_ANIM  882           /* resident actions, animation only on the player (picked by the user 2026-11-30): */
 #define ACT_STOP_ANIM    1022          /* 882 plays global motion 750 (~2 s), 1022 global 803 (~1.7 s); 885 and 888 loop: never use */
 #define FOLLOW_HOLD_MS   500
@@ -2820,14 +2997,13 @@ static void follow_tick(uint64_t P) {
  * 0x24 apart, u16 global motion first. */
 #define EMOTE_ACT_LO     500
 #define EMOTE_ACT_HI     599
-#define FN_HAS_MOTION    0x71BA40ull   /* bool (u16 form, u32 global motion) */
 typedef struct { uint16_t human, pokemon; } EmoteMap;
 static const EmoteMap EMOTES[] = {
     {500, 882},    /* Celebrate */
 };
 static const uint16_t EMOTE_FALLBACK[] = {882, 1002, 1022, 697};
 static uint16_t action_motion(uint16_t a) {   /* the first global motion an action plays (0: none) */
-    uint64_t dat = r64(MAIN + 0x35618F0), tbl = dat ? r64(r64(dat + 0x820) + 0x10) : 0, recs = tbl ? r64(tbl + 0x10) : 0;
+    uint64_t dat = r64(MAIN + DB_GLOBAL), tbl = dat ? r64(r64(dat + 0x10 + 8ull * ACTION_TABLE) + 0x10) : 0, recs = tbl ? r64(tbl + 0x10) : 0;
     uint64_t rec = recs && a && a < 1100 ? r64(recs + 8ull * a) : 0, d = rec ? r64(rec + 8) : 0;
     uint16_t m = 0;
     if (d) r16(d, &m);
@@ -2837,12 +3013,11 @@ static uint16_t action_motion(uint16_t a) {   /* the first global motion an acti
    [character+0x18B0]+0x18 (when [..]+0x22 bit 1 and character+0x245E bit 7 are set). 1.7.7 passed the form id, so every Pokemon
    numbered 75 and up (Cramorant 292) had no emotes and ids under 75 checked some other set. Unknown set: every emote is offered
    and the game decides. */
-#define P_MOTION_SET     0x18B0
 static uint16_t player_motion_set(uint64_t P) {
     uint64_t s = P ? r64(P + P_MOTION_SET) : 0;
     uint16_t f = 0xFFFF;
     if (s) r16(s + 0x18, &f);
-    return f < 0x4B ? f : 0xFFFF;
+    return f < ENTITIES ? f : 0xFFFF;
 }
 static int form_can(uint16_t set, uint16_t act) {
     uint16_t m = action_motion(act);
@@ -2890,7 +3065,7 @@ static uint16_t record_global(uint64_t E, uint32_t id) {   /* the global motion 
         }
     }
     uint64_t info = rec ? r64(rec + 8) : 0;
-    if (info) r16(info + 0x36, &g);
+    if (info) r16(info + INFO_GLOBAL, &g);
     return g < 2000 ? g : 0;
 }
 static int h_remote_motion(MtHookCtx *c, void *u) {
@@ -2900,7 +3075,7 @@ static int h_remote_motion(MtHookCtx *c, void *u) {
     uint16_t id = 0, oid = 0;
     if (!ents || !idp || !r16(idp, &id) || id >> 12 != 1 || (id & 0x800) || mot - 1 >= 1999) return MT_CONTINUE;
     if (P && r16(P + P_ID, &oid) && oid == id) return MT_CONTINUE;
-    for (int i = 0; i < 0x4B; i++) {
+    for (int i = 0; i < (int)ENTITIES; i++) {
         uint64_t e = r64(ents + 0x58 + 8ull * i), o = e ? r64(e + 0x10) : 0;
         if (!o || o == P || !r16(o + P_ID, &oid) || oid != id) continue;
         static uint16_t last_id[4];
@@ -2947,7 +3122,7 @@ static void emote_tick(uint64_t P) {
        the sweep of 2026-11-30 for actions 889, 890, 903, 904, 998, 1026, 1032, 1034, 1065, 1093. */
     uint64_t info = rec && rec != g_emo_old ? r64(rec + 8) : 0;
     uint16_t glob = 1;
-    if (info) r16(info + 0x36, &glob);
+    if (info) r16(info + INFO_GLOBAL, &glob);
     if (info && !glob) {
         mt_logf(H, M, MT_LOG_INFO, "emote: action %u reached a motion %s lacks: ended", g_emo_act, form_name(atomic_load(&g_form)));
         emote_end(P);
@@ -2987,6 +3162,7 @@ static int h_player_tick(MtHookCtx *c, void *u) {   /* blr x8 near the top of th
     holds_tick(&g_holds, cur, atomic_load(&g_form), g_load, now_ms());
 #ifndef PAP_SWITCH
     test_slot(P);
+    speed_tick(P);
 #endif
     if (!g_menu && atomic_load(&g_form) && atomic_load(&g_fly)) fly(P);
     if (!g_menu && atomic_load(&g_form) && atomic_load(&g_abilities)) abilities(P);
@@ -3037,7 +3213,7 @@ static int h_request_state(MtHookCtx *c, void *u) {
 static int h_to_human(MtHookCtx *c, void *u) {
     (void)u;
     uint64_t P = player(), g = r64(MAIN + PLAYER_GLOBAL);
-    if (!atomic_load(&g_form) || !P || !g || r64(g + (((uint32_t)H->reg_get(c, 0) & 0xFF) ? 0x38 : 0x30)) != P) return MT_CONTINUE;
+    if (!atomic_load(&g_form) || !P || !g || r64(g + G_PLAYER + (((uint32_t)H->reg_get(c, 0) & 0xFF) ? 8 : 0)) != P) return MT_CONTINUE;
     uint64_t now = now_ms(), last = atomic_load(&g_interaction_at), from = H->reg_get(c, 30);
     if (!last || now - last > INTERACTION_QUIET_MS)
         mt_logf(H, M, MT_LOG_INFO, "an interaction turns the player human (from main+0x%llx)", (unsigned long long)(from >= MAIN ? from - MAIN : from));
@@ -3054,7 +3230,7 @@ static int h_probe(MtHookCtx *c, void *u) {
     if (!local && !remote) return MT_CONTINUE;
     uint64_t ctl = r64(H->reg_get(c, 0)), owner = ctl ? r64(ctl + 8) : 0;
     uint16_t idx = 0xFFFF;
-    if (!owner || !r16(owner + 0x1C, &idx) || idx >= 0x4B) return MT_CONTINUE;
+    if (!owner || !r16(owner + 0x1C, &idx) || idx >= ENTITIES) return MT_CONTINUE;
     if (!(local && idx == 0)) {
         uint64_t t = remote ? r64(MAIN + ENTITY_TABLE) : 0, e = t ? r64(t + 0x58 + 8ull * idx) : 0;
         if (!e || !remote_shown(r64(e + 0x10))) return MT_CONTINUE;
@@ -3078,7 +3254,7 @@ CAVE3_FN static int h_swim_cond(MtHookCtx *c, void *u) {
     if (!local && !remote) return MT_CONTINUE;
     uint64_t ctl = r64(H->reg_get(c, 0)), owner = ctl ? r64(ctl + 8) : 0;
     uint16_t idx = 0xFFFF;
-    if (!owner || !r16(owner + 0x1C, &idx) || idx >= 0x4B) return MT_CONTINUE;
+    if (!owner || !r16(owner + 0x1C, &idx) || idx >= ENTITIES) return MT_CONTINUE;
     if (!(local && idx == 0)) {
         uint64_t t = remote ? r64(MAIN + ENTITY_TABLE) : 0, e = t ? r64(t + 0x58 + 8ull * idx) : 0;
         if (!e || !remote_shown(r64(e + 0x10))) return MT_CONTINUE;
@@ -3116,9 +3292,22 @@ static int h_face(MtHookCtx *c, void *u) {
 CAVE2_FN static int h_air_menu(MtHookCtx *c, void *u) {
     (void)u;
     uint64_t P = player();
-    if (!P || H->reg_get(c, 23) != P || !atomic_load(&g_form) || !atomic_load(&g_interact) || !in_flight()) return MT_CONTINUE;
+    if (!P || H->reg_get(c, (int)REG_AIR_PLAYER) != P || !atomic_load(&g_form) || !atomic_load(&g_interact) || !in_flight()) return MT_CONTINUE;
     uint64_t w8 = H->reg_get(c, 8);
     if (w8 & BODY_AIR) H->reg_set(c, 8, w8 & ~(uint64_t)BODY_AIR);
+    return MT_CONTINUE;
+}
+
+/* 1.9.3, game 3.0.0 only: Remove Accessories while transformed. Beside a Pokemon that wears accessories the game offers, next to Talk,
+   to take them off (Y): the target finder main+0x447504 (2.0.1: FUN_71003FFA84), for a Pokemon one can talk to, asks the player's vfunc
+   0x100 (main+0x326314: form 2..1000, so transformed) and only for a human asks main+0x2E2CE0 (does it wear any) and sets the button
+   handler's flag +0x6C0. That flag shows the prompt and lets Y queue the talk (main+0x348B00, script 0x1575). The rest is a talk like any
+   other and needs no motion of the player. Found live 2026-12-13 (write watchpoint on the talk queue). Hook point: main+0x447D40
+   `cbz w0, ...` with w0 = that answer, x20 = the player: the local player as the mod's Pokemon counts as human there. */
+CAVE2_FN static int h_undress(MtHookCtx *c, void *u) {
+    (void)u;
+    uint64_t P = player();
+    if (P && H->reg_get(c, 20) == P && atomic_load(&g_form) && atomic_load(&g_interact)) H->reg_set(c, 0, 0);
     return MT_CONTINUE;
 }
 
@@ -3155,7 +3344,6 @@ CAVE3_FN static int set_has_global(uint64_t E, uint32_t g) {   /* E 0 (no entity
    2026-11-27 (re/live/watchw.py with WATCH_CTX=1: the motion is u16 [x29-0x14] when P+0x2464 is written at main+0x27E554).
    Hook point: main+0x27E540 `sub w8, w22, #1`, right after the motion is loaded into w22 (w27 = the form or 0xFFFF, w28 = the
    action): for the local player as the mod's Pokemon placing something, a motion the form lacks becomes one it has. */
-#define FN_FORM_HAS_MOT  0x71BA40   /* bool FUN_710071BA40(u16 form, u32 motion) */
 #define MOT_PLACE_A      793
 #define MOT_PLACE_B      794
 #define MOT_PICK_UP      745
@@ -3189,7 +3377,7 @@ CAVE3_FN static int h_place_motion(MtHookCtx *c, void *u) {
             uint64_t inf = r64(r64(recs + 8ull * i) + 8);
             uint16_t g = 0;
             uint8_t k = 0;
-            if (inf && r16(inf + 0x36, &g) && g >= air && g < air + 12 && rd(inf, &k, 1) && k == kind && (!pick || g < pick)) pick = g;
+            if (inf && r16(inf + INFO_GLOBAL, &g) && g >= air && g < air + 12 && rd(inf, &k, 1) && k == kind && (!pick || g < pick)) pick = g;
         }
         if (pick) air = pick;
     }
@@ -3200,16 +3388,16 @@ CAVE3_FN static int h_place_motion(MtHookCtx *c, void *u) {
         }
         return MT_CONTINUE;
     }
-    int quick = act == ACT_PLACE && (call(FN_FORM_HAS_MOT, form, MOT_PLACE_QUICK, 0) & 1);
+    int quick = act == ACT_PLACE && (call(FN_HAS_MOTION, form, MOT_PLACE_QUICK, 0) & 1);
     /* 1.7.13: a pick-up checks the form's own records. Picking up some objects (a utility pole) picks motion 736, which
        FUN_71BA40 says Cramorant has though no record plays it: the stand-in played (land: the happy dance, record 242, also what
        Link Play showed; under water: the war cry, record 246). Recorded 2026-12-03, re/live/pickrec_swimpick.txt. */
     int pick = act == ACT_PICK_UP;
-    if (quick ? mot == MOT_PLACE_QUICK : pick ? set_has_global(E, mot) : (call(FN_FORM_HAS_MOT, form, mot, 0) & 1)) return MT_CONTINUE;
+    if (quick ? mot == MOT_PLACE_QUICK : pick ? set_has_global(E, mot) : (call(FN_HAS_MOTION, form, mot, 0) & 1)) return MT_CONTINUE;
     uint32_t sub = quick ? MOT_PLACE_QUICK
                  : (pick && set_has_global(E, MOT_PICK_UP)) ? MOT_PICK_UP
-                 : (call(FN_FORM_HAS_MOT, form, MOT_PLACE_A, 0) & 1) ? MOT_PLACE_A
-                 : (call(FN_FORM_HAS_MOT, form, MOT_PLACE_B, 0) & 1) ? MOT_PLACE_B : 0;
+                 : (call(FN_HAS_MOTION, form, MOT_PLACE_A, 0) & 1) ? MOT_PLACE_A
+                 : (call(FN_HAS_MOTION, form, MOT_PLACE_B, 0) & 1) ? MOT_PLACE_B : 0;
     if (!sub) return MT_CONTINUE;
     H->reg_set(c, 22, sub);
     w16(H->reg_get(c, 29) - 0x14, (uint16_t)sub);   /* the local the game reads the motion from again */
@@ -3258,11 +3446,8 @@ CAVE3_FN static int h_bag_motion(MtHookCtx *c, void *u) {
    the only thing left that can is an animation's timeline event that sets the mode (main+0x6FD930), as the human's walk out must have.
    A Pokemon has no such animation, so it stayed in the ride's mode for good. Residents get out without an animation: the elevator puts
    them on the same spot and sets mode 2. The same here, for the transformed player, instead of the action (found in the code, not live). */
-#define P_MODE        0x1EC2   /* u8: the mode asked for (+0x1EC1 the current one): 2 normal, 0x13 riding an elevator */
 #define MODE_NORMAL   2
 #define MODE_ELEVATOR 0x13
-#define FN_SET_MODE   0x2740A0ull   /* (character, w1 mode, x2 0, w3 0) */
-#define FN_PUT_AT     0x2756E8ull   /* (s0 yaw, character, x1 position, 1, 1, 1, 0, 0, 0): as the elevator puts a resident out */
 static uint16_t player_motion_set(uint64_t P);
 CAVE3_FN static int h_elevator_out(MtHookCtx *c, void *u) {
     (void)u;
@@ -3281,8 +3466,19 @@ CAVE3_FN static int h_elevator_out(MtHookCtx *c, void *u) {
     memset(&k, 0, sizeof k);
     k.x[0] = P, k.x[1] = H->reg_get(c, 1), k.x[2] = k.x[3] = k.x[4] = 1;
     for (int i = 0; i < 4; i++) k.v[0][i] = ((const uint8_t *)&YAW[dir])[i];   /* s0 */
+#ifdef PAP_SWITCH   /* (3.0.0's extra argument on the stack: switch_host.c's guest call puts a 0 there) */
     if (H->call_guest(MAIN + FN_PUT_AT, &k) != MT_OK) return MT_CONTINUE;
-    call(FN_SET_MODE, P, MODE_NORMAL, 0);
+#else   /* 3.0.0 reads one more argument, always 0, from the stack, where the caller's own data is: put back after the call */
+    uint64_t sp = GAME_300 ? H->reg_get(c, MT_REG_SP) : 0, kept = 0;
+    if (GAME_300 && !rd(sp, &kept, 8)) return MT_CONTINUE;
+    if (GAME_300) w64(sp, 0);
+    int put = H->call_guest(MAIN + FN_PUT_AT, &k);
+    if (GAME_300) w64(sp, kept);
+    if (put != MT_OK) return MT_CONTINUE;
+#endif
+    memset(&k, 0, sizeof k);
+    k.x[0] = P, k.x[1] = MODE_NORMAL, k.x[4] = 1;   /* w4: 3.0.0 only, 1 as the elevator passes it for a resident (2.0.1 ignores it) */
+    H->call_guest(MAIN + FN_SET_MODE, &k);
     rd(P + P_MODE, &mode, 1);
     mt_logf(H, M, MT_LOG_INFO, "elevator: %s (form %u) is out%s", form_name(cur), cur, mode == MODE_ELEVATOR ? ", but still in the ride's mode" : "");
     H->reg_set(c, 0, 1);
@@ -3293,6 +3489,10 @@ CAVE3_FN static int h_elevator_out(MtHookCtx *c, void *u) {
 #ifndef PAP_SWITCH
 MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
     H = host, M = mod;
+    if (!layout_set(H->game_version)) {
+        mt_logf(H, M, MT_LOG_ERROR, "made for game 2.0.1 and 3.0.0, not %s", H->game_version ? H->game_version : "?");
+        return MT_ERR;
+    }
     MAIN = H->module_base("main");
     if (!MAIN) {
         H->log(M, MT_LOG_ERROR, "no main module");
@@ -3307,8 +3507,10 @@ MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
         {"can_dive", h_can_dive},       {"flag_get", h_flag_get}, {"place_motion", h_place_motion},
         {"emote", h_emote},             {"remote_motion", h_remote_motion}, {"air_act", h_air_act},
         {"bag_motion", h_bag_motion},   {"elevator_out", h_elevator_out},
+        {"gfx_arena", h_gfx_arena},     {"gfx_pools", h_gfx_pools}, {"undress", h_undress},
     };
     for (size_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++) {
+        if (hooks[i].fn == h_undress && strcmp(H->game_version, "3.0.0")) continue;   /* game 2.0.1 has no accessories */
         int rc = H->hook(M, hooks[i].point, hooks[i].fn, NULL);
         if (rc != MT_OK) {
             mt_logf(H, M, MT_LOG_ERROR, "cannot hook %s (%d)", hooks[i].point, rc);
@@ -3317,8 +3519,8 @@ MT_EXPORT int mod_init(const MtHost *host, MtMod *mod) {
     }
     read_settings();
     H->on_config_changed(M, on_config, NULL);
-    mt_logf(H, M, MT_LOG_INFO, "ready: %s turns into %s and back, ZL + D-pad Left / Right picks another, %s or ZL + R3 opens the list; "
-            "ZR or ZL + D-pad Down uses the ability (%s%s)", turn_keys(), form_name(atomic_load(&g_selected)), H->config_string(M, "key_menu"),
+    mt_logf(H, M, MT_LOG_INFO, "ready for game %s: %s turns into %s and back, ZL + D-pad Left / Right picks another, %s or ZL + R3 opens the list; "
+            "ZR or ZL + D-pad Down uses the ability (%s%s)", H->game_version, turn_keys(), form_name(atomic_load(&g_selected)), H->config_string(M, "key_menu"),
             atomic_load(&g_ability) < 0 ? "the Pokemon's own" : AB_NAMES[atomic_load(&g_ability)], atomic_load(&g_abilities) ? "" : ", off");
     return MT_OK;
 }
@@ -3357,4 +3559,5 @@ PAP_POINT(remote_motion, h_remote_motion)
 PAP_POINT(air_act, h_air_act)
 PAP_POINT(bag_motion, h_bag_motion)
 CAVE3_FN PAP_POINT(elevator_out, h_elevator_out)   /* cave 1 is full */
+/* undress (3.0.0) is a few instructions in build_emulator.py (SMALL): no room for the C one */
 #endif

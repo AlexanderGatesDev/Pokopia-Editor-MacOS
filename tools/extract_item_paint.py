@@ -2,84 +2,45 @@
 
     0      the item cannot be dyed
     1-3    the item can be dyed and has that many paint parts
-    255    the item can be dyed; its number of parts is not known
 
 Usage: py tools\\extract_item_paint.py ROMFS_DIR
 
-Own findings.
-- Dyeable (2026-11-30): item table entry 983 (68-byte records) holds a u16 at +32; that number is a row of LINKDATA
-  entry 43 (0x40 header, 8-byte rows), whose u16 at +2 is set for 363 items: almost all furniture, plus house kits.
-  Checked against the game: the plate (set) shows the dye symbol in the bag and takes paint, the sign (not set) does
-  not. A few foods are also set; the editor only treats placeable items as dyeable, which drops them.
-- Paint parts (2026-12-03): a dyeable model's shaders take one colour pair per part (ccrMCol, ccrMCol2, ccrMCol3;
-  every model in the game has 0, 2 or 3). Dyeable models without them take one colour. The item -> model link is
-  data/object_models.json (matched by icon, so a few counts may be off); items without a model stay "not known".
-  OVERRIDES hold counts seen in the game.
-Nothing is downloaded.
+Own finding (2026-12-11): the part table (tools/rom_tables.py; one row per kind of placed object) has a byte that is the
+number of paint parts plus one: at +65 in 2.0.1, +70 in 3.0.0. It agrees with what was checked in game (plate 2 parts,
+sign none) and with the colour pairs in the game's 3D models (4 -> models with 3 pairs, 3 and 2 -> 2 pairs, 1 -> none).
+It replaces an earlier rule that read the paint table through the item record's u16 at +32: that number is not a row of
+that table (both versions move it, the table stays), so about half of the old list was wrong.
+data/map_parts.bin (tools/extract_map_parts.py) must be current: it links items to part rows. Nothing is downloaded.
 """
-import json
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from extract_item_tags import read_entry  # noqa: E402
+import rom_tables as rt  # noqa: E402
+from extract_catalog_tables import table  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'data', 'item_paint.bin')
-MAPPING = os.path.join(ROOT, 'data', 'object_models.json')
-ITEM_TABLE, PAINT_TABLE, HEADER, RECORD, ROW = 983, 43, 0x40, 68, 8
-UNKNOWN = 255
-OVERRIDES = {
-    1413: 2,     # plate: two parts in the game's paint menu (2026-11-30)
-}
-
-
-def model_parts(romfs):
-    """{item id: paint parts of its model} for the items data/object_models.json links to a model."""
-    import pokopia_models as pm
-    root = pm.normalize(romfs) or pm.normalize(os.path.dirname(romfs))
-    if not root:
-        print('No model files found next to that romfs: part counts left out.')
-        return {}
-    arc = pm.Archives(root)
-    objs = pm.read_objects(arc)
-    with open(MAPPING, encoding='utf-8') as f:
-        items = json.load(f)['items']
-    out = {}
-    for item, v in items.items():
-        for mid in pm.model_objects(objs, int(v[0], 16))[:1]:
-            g = (objs.get(mid, {}).get(pm.P_G1M) or [0])[0]
-            if arc.has(pm.T_G1M, g):
-                try:
-                    out[int(item)] = pm.g1m_paint_parts(arc.load(pm.T_G1M, g))
-                except (struct.error, ValueError):
-                    pass
-    return out
+DATA = os.path.join(ROOT, 'data')
+OUT = os.path.join(DATA, 'item_paint.bin')
+PAINT_BYTE = {'2.0.1': 65, '3.0.0': 70}
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit('Usage: py tools\\extract_item_paint.py ROMFS_DIR')
+    if len(sys.argv) != 2 or not os.path.isfile(os.path.join(sys.argv[1], 'LI_C0_R.IDX')):
+        sys.exit(__doc__)
     romfs = sys.argv[1]
-    if not os.path.isfile(os.path.join(romfs, 'LI_C0_R.IDX')):
-        sys.exit(f'No LI_C0_R.IDX in {romfs}; point this at the dumped romfs folder.')
-    items, paint = read_entry(romfs, ITEM_TABLE), read_entry(romfs, PAINT_TABLE)
-    count = (len(items) - HEADER) // RECORD
-    rows = (len(paint) - HEADER) // ROW
-    parts = model_parts(romfs)
-    out = bytearray(count)
-    for i in range(1, count):
-        k = struct.unpack_from('<H', items, HEADER + i * RECORD + 32)[0]
-        if k < rows and struct.unpack_from('<H', paint, HEADER + k * ROW + 2)[0]:
-            n = OVERRIDES.get(i, parts.get(i))
-            out[i] = UNKNOWN if n is None else max(1, min(3, n))
+    ver = rt.version(romfs)
+    parts = table(romfs, 'parts', 4096, rt.PART_SIZE[ver])
+    out = bytearray(len(rt.items(romfs)[0]))
+    with open(os.path.join(DATA, 'map_parts.bin'), 'rb') as f:
+        for row, item, *_ in struct.iter_unpack('<HHBBBB', f.read()):
+            if 0 < item < len(out):
+                out[item] = max(out[item], min(3, max(0, parts[row][PAINT_BYTE[ver]] - 1)))
     with open(OUT, 'wb') as f:
         f.write(out)
-    tally = {n: sum(1 for v in out if v == n) for n in (1, 2, 3, UNKNOWN)}
-    print(f'{count} items -> {OUT}: {sum(1 for v in out if v)} dyeable; parts 1: {tally[1]}, 2: {tally[2]}, '
-          f'3: {tally[3]}, not known: {tally[UNKNOWN]}')
+    print(f'{len(out)} items -> {OUT}: {sum(1 for v in out if v)} dyeable; '
+          + ', '.join(f'{n} part{"s" if n > 1 else ""}: {sum(v == n for v in out)}' for n in (1, 2, 3)))
 
 
 if __name__ == '__main__':

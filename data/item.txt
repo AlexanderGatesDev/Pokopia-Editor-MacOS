@@ -47,7 +47,7 @@ painting (portrait)
 painting (still life)
 muddy pure-white soil
 iron-scaffold plank
-
+googly specs
 seashore-flower seeds
 cute-flower seeds
 palm seeds
@@ -55,8 +55,8 @@ square-plant seeds
 
 tomato seeds
 bean seeds
-
-
+sunglasses
+ribbon
 wheat seeds
 potato seeds
 Pecha Berry
@@ -66,7 +66,7 @@ Rawst Berry
 Aspear Berry
 
 Lum Berry
-
+bow tie
 
 Pecha seeds
 
@@ -79,15 +79,15 @@ Soda Pop
 Moomoo Milk coffee
 Roserade Tea
 Chili Sauce
+jabot
+orange flower crown
+head leaf
+Pikachu headband
+Sylveon ribbon
 
 
-
-
-
-
-
-
-
+Team Rocket hat
+Pokémon Center hat
 party popper
 Fresh Water
 Star Piece
@@ -95,7 +95,7 @@ diploma
 party curry
 leaf den kit
 leaf hut kit
-
+sightseer hat
 
 Wasteland Pokémon Center kit
 Rainbow Feather
@@ -125,8 +125,8 @@ Pokémetal fragment
 Stardust
 rare Pokémetal fragment
 paper
-
-
+familiar bag
+healing wings
 strange strings
 armor fragment
 someone’s journal #3
@@ -149,10 +149,10 @@ Hacker’s confessions #6
 Professor’s diary #1
 ripe bean plant
 ripe tomato plant
-
+black wings
 ripe potato plant
 
-
+bonnet
 
 stylish-hedge seeds
 stylish-hedge seeds
@@ -397,7 +397,7 @@ seaweed soup
 Leppa bread
 mushroom hamburger steak
 
-
+necktie
 party platter
 house partition (big)
 dry tomato plant
@@ -411,15 +411,15 @@ dry Pecha tree
 dry Rawst tree
 dry Aspear tree
 dry Lum tree
-
-
-
+crown
+tiara
+top hat
 carved coarse rock
 carved light-brown rock
 carved yellow rock
 carved red rock
 
-
+professor’s headpiece
 star wall decoration
 Jirachi lamp
 star mat
@@ -488,11 +488,11 @@ seabed flower seeds
 
 
 
+mossflower
+chef’s special hat
 
 
-
-
-
+Dolloped-Up hairpiece
 farm soil
 watermelon sprout
 blooming watermelon plant
@@ -552,7 +552,7 @@ pumpkin lantern
 pumpkin lantern tower
 Trevenant streetlight
 ghost smoke projector
-
+helmet with headlamp
 candy bucket
 huge table
 Cofagrigus locker
@@ -568,30 +568,30 @@ wavy hipped roof
 wavy roof valley
 fancy wavy roof decoration
 wavy roof decoration
+white gift box
+red gift box
+snowflake party cooking pot
+decorated tree
+sleigh
+festive awning
+stocking
+presents
+ornamental Stantler
+festive wall decoration
+Delibird clock
+jukebox
+special platter
+countdown fireworks launcher
+Ditto sign
+turntable
+sampler
+tiny stage
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+ceiling spotlight
+bubble blaster
+fire blaster
+confetti blaster
+Ditto balloon
 supermarket sign
 gift shop sign
 restaurant sign
@@ -604,7 +604,7 @@ portal pod
 netting
 hanging sign
 wireless power-transmitter post
-
+Vulpix headband
 
 wireless power-transmitter switch post
 ocean door
@@ -639,16 +639,16 @@ sunset poster
 wild poster
 raging sea poster
 roaring flame poster
-
-
-
-
-
-
-
-
-
-
+wall-mounted counter
+counter stool
+cake display case
+pastry display
+hanging menu board
+chocolate fountain
+pancakes
+Buneary parfait
+café latte
+coffee machine
 chain lamp
 wall plant
 shop shelf
@@ -681,10 +681,10 @@ wooden fencing
 Basin Pokémon Center
 Dewgong clock tower
 cycle shop sign
-
+party cake
 arrow sign (right)
-
-
+party cake
+decorated Sweet Heart
 vibrant glossy tiling
 gradient wall (upper)
 gradient wall (lower)
@@ -701,8 +701,8 @@ buoyant block
 rectangle tiling
 digital wall
 stone-accent wall
-
-
+Alolan Vulpix headband
+Squirtle bag
 blue rock
 blue cave rock
 two-tone wall
@@ -799,11 +799,11 @@ dry tomato plant
 dry wheat plant
 dry bean plant
 dry potato plant
-
-
-
-
-
+Trapinch bag
+Tauros headband
+Red hat
+preschooler hat
+head towel
 
 blooming tomato plant
 ripe tomato plant
@@ -818,7 +818,7 @@ potato sprout
 small wheat plant
 ripe wheat
 glowing mushrooms
-
+confectionery house kit
 sea grape smoothie
 Leppa smoothie
 red-hot smoothie
@@ -854,7 +854,7 @@ dynamic Ditto print
 
 
 
-
+fashion boutique kit
 seashell fencing
 marine table
 marine chair
@@ -863,12 +863,12 @@ marine chest
 marine closet
 glossy tiling
 vibrant glossy tiling
-
-
-
-
-
-
+mysterious mask
+three-strand cap
+Ditto eye mask
+scientist glasses
+decorative vacation glasses
+Poké Ball bib
 Leppa tree sapling
 
 Pecha tree sapling
@@ -923,7 +923,7 @@ dry stylish hedge
 dry stylish hedge
 dry stylish hedge
 dry stylish hedge
-
+name tag
 colorful fish-scale tiling
 rectangle tiling
 metal wall
@@ -997,8 +997,8 @@ dry sky-high grass
 glass pane (horizontal)
 window pane (sloped)
 glass pane (sloped)
-
-
+party glasses
+Gimmighoul wallet
 ordinary soil
 field grass
 
@@ -1010,13 +1010,13 @@ white rock
 black rock
 ordinary sand
 
-
+snorkel mask
 red rock
-
-
-
+crescent headpiece
+substitute-doll bag
+medal
 hot-spring water
-
+ID card with lanyard
 volcanic ash
 
 barren ordinary soil
@@ -1026,7 +1026,7 @@ lava rock
 light brown rock
 red cliff rock
 black cliff rock
-
+fake glasses
 stylish wall (lower)
 stylish wall (middle)
 stylish wall (upper)
@@ -1043,7 +1043,7 @@ black spotted cliff rock
 wooden wall
 rusted wall
 stylish stone flooring
-
+Team Rocket bag
 wooden flooring
 farm soil
 farm soil
@@ -1061,7 +1061,7 @@ hardwood flooring
 fish-scale tiling
 cobblestone wall
 tatami mat
-
+familiar hat #1
 damaged mosaic tiling
 damaged stone flooring
 damaged square tiling
@@ -1181,7 +1181,7 @@ skyland spotted cliff rock
 skyland sand
 hexagonal flooring
 scrap cube
-
+familiar hat #2
 puffy-tree pillar
 grass flooring
 felt mat
@@ -1216,36 +1216,36 @@ seashore flowers
 cute flowers
 seashell
 sea glass fragments
-
+checkered ribbon
 fresh carrot stem
 driftwood
 duckweed
 flowering duckweed
 
+striped ribbon
+dotted bow tie
+checkered jabot
 
-
-
-
-
+blue flower crown
 pointy tree
 small pointy tree
 pointy tree stump
 dry pointy tree
-
-
+red flower crown
+purple flower crown
 large palm tree
 small palm tree
 palm tree stump
 Leppa tree
 
 Leppa tree stump
-
+flower crown
 dry Leppa tree
 yellow-green shoots
 verdant shoots
 blue-green shoots
-
-
+checkered bonnet
+striped necktie
 
 marked road (vertical)
 worn lumber
@@ -1263,17 +1263,17 @@ water basin
 Horsea fountain
 Castform weather charm
 
-
+striped top hat
 
 
 
 
 Clefairy doll
 pinwheels
-
-
+log seesaw
+Wobbuffet eye mask
 toy blocks
-
+Ditto bib
 double streetlight
 
 torch
@@ -1314,8 +1314,8 @@ dry blue-green shoots
 
 
 
-
-
+golden crown
+golden tiara
 
 
 strength rock
@@ -1649,7 +1649,7 @@ industrial bed
 industrial chair
 industrial bench
 industrial desk
-
+industrial shelf
 pop art bed
 pop art chair
 pop art sofa
@@ -1791,7 +1791,7 @@ towel rack
 large ventilation fan
 traffic cone
 iron pipes
-
+Habitat Hint #1
 wall monitor
 stylish stool
 pencil holder
@@ -1801,7 +1801,7 @@ rustic door
 hot-spring spout
 wastepaper
 CD player
-
+Habitat Hint #1
 rattan rug
 soft mat
 lace rug
@@ -1819,7 +1819,7 @@ iron scaffold
 
 pizza
 fried potatoes
-
+Habitat Hint #1
 Leppa seeds
 
 
@@ -1845,7 +1845,7 @@ printer
 shutter
 card reader
 curry and rice
-
+pastel heart print
 wireless power-transmitter switch
 mini generator
 cannon
@@ -1950,7 +1950,7 @@ mysterious slate
 mysterious slate
 mysterious slate
 mysterious slate
-
+heart print
 iron pipe (horizontal)
 iron pipe (downward curve)
 iron pipe (vertical cross)
@@ -1962,10 +1962,10 @@ iron pipe (downward T)
 iron pipe (horizontal curve)
 iron pipe (horizontal T)
 iron pipe (horizontal cross)
-
-
-
-
+Team Rocket print
+square Ditto print
+fairy-tale sky print
+Liepard print
 tiled roof decoration
 flat tiled roof
 Magikarp decoration
@@ -1982,7 +1982,7 @@ flat tent roof
 sloped tent roof
 tent hipped roof
 tent roof valley
-
+Sweets print
 log chair
 brick border (line)
 brick border (single)
@@ -1991,7 +1991,7 @@ book pile
 Stardust
 
 
-
+sweet decorated toast
 
 grubby newspaper
 grubby book
@@ -2000,7 +2000,7 @@ grubby letter
 grubby papers
 grubby tablet
 grubby cell phone
-
+Smearguru’s signature jam
 flat wavy roof
 Slowpoke rug
 Charizard rug
@@ -2108,17 +2108,17 @@ Poké Ball doormat
 pulley
 wire
 sand toys
-
-
+drone
+snapshot stage B
 metal fragments
 cooled molten rock
 arched barrier (leaf pattern)
 
 
 
-
-
-
+sweet bed
+sweet sofa
+sweet light
 
 lava
 bruised berry
@@ -2148,11 +2148,11 @@ wild poster
 raging sea poster
 roaring flame poster
 bubble machine
-
-
-
-
-
+Fennekin’s gift
+Braixen’s gift
+Delphox’s gift
+sweet seat
+sweet table
 sandpile
 seashell seat
 gradient wall recipe set
@@ -2195,7 +2195,7 @@ Survey Notes (Team Member A)
 Survey Notes #1 (Team Member B)
 Survey Notes #2 (Team Member B)
 Galaxy Monthly (Survey Results)
-
+huge wall monitor
 
 Jirachi’s gift
 Shellder’s gift
@@ -2259,24 +2259,24 @@ Bruxish’s gift
 Wimpod’s gift
 Golisopod’s gift
 Pincurchin’s gift
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Swirlix’s gift
+Slurpuff’s gift
+Caterpie’s gift
+Metapod’s gift
+Butterfree’s gift
+Doduo’s gift
+Dodrio’s gift
+Snubbull’s gift
+Granbull’s gift
+Skitty’s gift
+Delcatty’s gift
+Turtwig’s gift
+Grotle’s gift
+Torterra’s gift
+Cresselia’s gift
+Petilil’s gift
+Lilligant’s gift
+Milcery’s gift
 ♪ The Sea
 ♪ Violet City
 ♪ Dive
@@ -2287,8 +2287,8 @@ Pincurchin’s gift
 ♪ Stow-on-Side
 ♪ Cascarrafa
 ♪ Hotel Z
-
-
+tall wall monitor
+fitting room
 Ditto transform print
 stylish wall
 antique wall
@@ -2337,17 +2337,17 @@ decorative Dive Ball
 decorative Net Ball
 decorative Lure Ball
 carved blue rock
-
+accessory display
 Leppa Berry
 
-
-
-
-
-
-
-
-
+huge wall monitor
+tall wall monitor
+fitting room
+accessory display
+clothing rack
+wall-mounted shelf
+studio light (tripod)
+studio light (pole)
 wooden pillar recipe set
 brick wall recipe set
 stone pillar recipe set
@@ -2387,17 +2387,17 @@ sturdy wallpaper recipe set
 metallic wallpaper recipe set
 modern wallpaper recipe set
 marked road recipe set
-
-
-
-
-
-
-
-
-
-
-
+studio light (lamp)
+big photo cutout board
+Gengar sticker
+Pikachu sticker
+Psyduck sticker
+Slowpoke sticker
+Meowth sticker
+Porygon sticker
+heart sticker
+star sticker
+sparkle sticker
 
 
 
@@ -2450,6 +2450,14 @@ carved yellow rock
 carved red rock
 carved white rock
 house partition (big)
+question mark sticker
+exclamation mark sticker
+flower sticker
+Drifloon sticker
+Hyper Beam sticker
+
+position marker (large)
+position marker
 
 
 
@@ -2472,33 +2480,25 @@ house partition (big)
 
 
 
+luminous heart
+super spectacular balloons
+futon
+lovely flowers
+lovely flowers
+lovely flowers
+lovely flowers
+lovely flowers
+lovely flower seeds
+lovely flower seeds
+lovely flower seeds
+lovely flower seeds
+lovely flower seeds
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Butterfree doll
+toy train set
+squeezy horn
+soft dice
 Farfetch’d’s gift
 Cubone’s gift
 Marowak’s gift
@@ -2536,18 +2536,18 @@ stone debris
 metal debris
 broken timber
 
+clothing rack
 
 
 
 
 
 
-
-
+wall-mounted shelf
 stone fragments
-
-
-
+studio light (tripod)
+studio light (pole)
+studio light (lamp)
 
 wildflowers
 wildflowers
@@ -2576,7 +2576,7 @@ healthy hedge
 healthy hedge
 healthy hedge
 healthy hedge
-
+position marker (large)
 
 decorative Poké Ball
 decorative Great Ball
@@ -2593,11 +2593,11 @@ clustered corals print
 colorful corals print
 dynamic Ditto print
 fanned-out Ditto print
-
-
-
-
-
+♪ Slateport City
+♪ Hearthome City (Day)
+♪ Contest Hall
+♪ Filming Underway at Pokéstar Studios!
+♪ Coiffure Clips
 Wasteland Pokémon Center
 Ridge Pokémon Center
 Beach Pokémon Center
@@ -2638,26 +2638,26 @@ Pikachu fountain
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+sweet bed
+sweet sofa
+sweet light
+sweet seat
+sweet table
+wall photo display
+large lost stylish relic
+accessory case
+snapshot stage A
+dippy Cramorant
+Poliwag incense
+Torterra bonsai
+school handbag
+Poké Toy
+magic box
+balloon art
+retro television
+big curtain (right)
+big curtain (left)
+smoke machine
 stone tiling
 wooden wall
 stylish stone flooring
@@ -2741,16 +2741,16 @@ flower print
 star print
 curry print
 Ditto transform print
-
-
-
-
-
-
-
-
-
-
+paper-chain wall decoration
+grand piano
+partition shelves
+partition
+shirt stack
+position marker
+luminous heart
+super spectacular balloons
+futon
+toy train set
 balloon poster
 moonlight poster
 drink poster
@@ -2792,13 +2792,13 @@ Pokémon Center wall (upper)
 Pokémon Center wall (middle)
 Pokémon Center wall (lower)
 Dowsing Machine
-
-
-
-
-
-
-
+squeezy horn
+soft dice
+wall photo display
+accessory case
+neon pop print
+school handbag
+Poké Toy
 paint balloon (white)
 paint balloon (red)
 paint balloon (yellow)
@@ -2905,11 +2905,11 @@ sand hut kit
 sand cottage kit
 sand house kit
 Beach Pokémon Center kit
-
+magic box
 windmill kit
 waterwheel kit
 furnace kit
-
+balloon art
 Pikachu fountain kit
 
 
@@ -2922,11 +2922,11 @@ city den kit
 city hut kit
 city cottage kit
 city house kit
-
+retro television
 relaxing park kit
 pink cottage kit
-
-
+big curtain (right)
+big curtain (left)
 skyland building kit (2F)
 skyland building kit (3F)
 skyland building kit (4F)
@@ -2943,6 +2943,9 @@ Poké Mart kit
 mysterious mural kit
 charging station kit
 orange hut kit
+smoke machine
+paper-chain wall decoration
+grand piano
 
 
 
@@ -2989,16 +2992,13 @@ orange hut kit
 
 
 
+partition shelves
+partition
+shirt stack
 
-
-
-
-
-
-
-
-
-
+honey
+pastel heart print
+heart print
 puffy-tree pillar
 grass flooring
 light wooden wall
@@ -3011,7 +3011,7 @@ gold wall
 stylish gold wall
 starry-sky wall
 crystal wall
-
+Team Rocket print
 iron wall
 stylish iron wall
 bronze wall
@@ -3229,7 +3229,7 @@ upright log
 torch
 mushroom streetlight
 pinwheels
-
+log seesaw
 
 sign
 wooden ladder
@@ -3394,7 +3394,7 @@ industrial bed
 industrial chair
 industrial bench
 industrial desk
-
+industrial shelf
 office chair
 office desk
 office cabinet
@@ -3572,21 +3572,21 @@ firepit
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+square Ditto print
+fairy-tale sky print
+Liepard print
+Sweets print
+neon pop print
+pastel heart print
+heart print
+Team Rocket print
+square Ditto print
+fairy-tale sky print
+Liepard print
+Sweets print
+neon pop print
+heart sticker
+star sticker
 meteor lamp
 
 
@@ -3789,13 +3789,13 @@ Habitat Hint #1
 ♪ Battle! (Gym Leader) 1
 ♪ Jubilife Village
 ♪ South Province
-
-
-
-
-
-
-
+sparkle sticker
+question mark sticker
+exclamation mark sticker
+flower sticker
+Hyper Beam sticker
+Gengar sticker
+Pikachu sticker
 ♪ The Academy
 ♪ Area Zero
 ♪ Battle! (Gym Leader) 2
@@ -3948,16 +3948,16 @@ Room Service
 Ring Target
 Clear Amulet
 Zoom Lens
-
-
-
-
-
-
-
-
-
-
+Psyduck sticker
+Slowpoke sticker
+Meowth sticker
+Porygon sticker
+Drifloon sticker
+big curtain recipe set
+studio light recipe set
+partition recipe set
+position marker recipe set
+big curtain (rod)
 Bouldery Badge
 Cascade-like Badge
 Thunderish Badge
@@ -3966,12 +3966,12 @@ Soul-like Badge
 Marshy Badge
 Volcanoey Badge
 “Earth” Badge
+simple curtain (rod)
+item-search upgrade
 
-
-
-
-
-
+snapshot stage A
+big curtain (rod)
+simple curtain (rod)
 
 
 PP Up
@@ -4124,7 +4124,7 @@ Misdreavus’s gift
 Steelix’s gift
 Scizor’s gift
 Heracross’s gift
-
+Delibird’s gift
 Porygon2’s gift
 Tyrogue’s gift
 Hitmontop’s gift
@@ -4598,3 +4598,186 @@ hide-and-sneak trophy
 hide-and-sneak trophy
 hide-and-sneak trophy
 hide-and-sneak trophy
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Super Training TV Monthly #10
+Walk Around Lumiose (Vol. 35)
+Lifestyle Studio (Vol. 14)
+Back-Alley Scoop (July Issue)
+PokéWeek (Issue 237)
+Kanto Style (April Issue)
+Paldea Style (Vol. 20)
+Voltage Monthly (May Issue)
+Gym Leader Monthly (Spec. Issue)
+
+Your Stress Relief Methods
+Drifloon and Me
+Band Members Wanted
+PokéQuiz! Question 53
+Hearthome News
+Tara’s diary
+Pokémon notes
+New employee’s diary
+Super Accurate Personality Test!
+TV Schedule: October 1
+Popular Duo (Feature Article)
+New song lyric ideas
+Pass this on!
+Distant someone’s diary A
+Distant someone’s diary B
+Distant someone’s diary C
+Distant someone’s diary D
+Distant someone’s diary E
+snapshot stage B
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+white gift box
+red gift box
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+pastel heart print
+heart print
+Team Rocket print
+square Ditto print
+fairy-tale sky print
+Liepard print
+Sweets print
+neon pop print

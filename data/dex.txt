@@ -127,7 +127,7 @@ Girafarig
 Steelix
 Scizor
 Heracross
-
+Delibird
 
 
 Elekid
@@ -411,33 +411,33 @@ Pincurchin
 Wiglett
 Wugtrio
 Veluza
+Swirlix
+Slurpuff
 
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+Caterpie
+Metapod
+Butterfree
+Doduo
+Dodrio
+Snubbull
+Granbull
+Skitty
+Delcatty
+Turtwig
+Grotle
+Torterra
+Cresselia
+Petilil
+Lilligant
+Fennekin
+Braixen
+Delphox
+Milcery
+Alcremie
 
 
 

@@ -3,27 +3,26 @@
 Bump this before building a release; the GitHub release tag should be v<VERSION>.
 Rewrite WHATS_NEW for each release: it is shown once, the first time that version is opened.
 WHATS_NEW_PAGE is the page its button opens (None for no button)."""
-VERSION = (1, 10, 3)
+VERSION = (1, 12, 0)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
+    ('Mods for game 3.0.0', 'Play as Pokemon 1.9 and Unlimited Crafting 1.2 work on 3.0.0 and 2.0.x · '
+                            'Recompia: get the .pkmod files from the release page (needs Recompia 0.25.4)'),
+    ('25 new forms', 'Delibird, Swirlix, Caterpie, Doduo, Turtwig, Cresselia, Fennekin, Alcremie and more (game 3.0.0)'),
+    ('Play as Pokemon on Recompia', '1.9.4: Pokémon move 1.5x as fast and can sprint (left stick click) · '
+                                    'no more endless loading at 4K'),
+    ('Remove Accessories', 'Works while you are a Pokémon too (game 3.0.0)'),
+    ('Emulator mods', 'Play as Pokemon: fixed a start-up fault of 1.7.14 to 1.7.19 · please press Update on the Mods page'),
+    ('1.11.1', 'Residents: accessory slots fit in one row (the fifth no longer covers the text below)'),
+    ('Game 3.0.0', 'Saves of game 3.0.0 (Dazzling Decorations) open and save · 2.0.x saves still work'),
+    ('Dazzling Decorations', 'Residents show their accessories · 25 more habitats to build · new items with icons and 3D models · '
+                             'Drone camera and item-search upgrade on the Collection page'),
+    ('Island Map fixes', 'Placed objects are solid in the game (you no longer walk through them; older ones are repaired) · '
+                         'adding objects to an island with holes no longer crashes the game'),
     ('Paint blocks', 'Pick a colour under the block list · Repaint only: recolour blocks you already built · '
                      'Pick (I) takes the colour too'),
-    ('Island Map fixes', 'Undo and redo redraw the blocks they change · tool keys work after clicking a tool option · '
-                         'painted blocks show their colour · hover names the paint · wrong 3D models replaced'),
-    ('Play as Pokemon 1.7.19', 'After an elevator ride as a Pokémon you can talk to residents again · no invisible floor when jumping'),
-    ('1.10.1', 'Recompia saves and game files are found in any install folder'),
-    ('Play as Pokemon 1.7.18', 'F4 transforms and turns back (Recompia) · Bubbly Basin Pokémon use their abilities · '
-                               'Lanturn: Generate and Water · jumping while swimming forward fixed · Cramorant by default'),
-    ('3D island view', 'Press 3 on the Island Map · build walls, bridges and tunnels in 3D · place and drag objects · '
-                       "see the game's own 3D models"),
-    ('New layout', 'Pages grouped as Save · Player · Island · Extras · Item Catalog is part of the Bag · '
-                   'new Settings page and Save menu'),
-    ('Island Map', 'Right-click an object: Grab or Copy · save and load whole-island layouts · dye furniture'),
-    ('Play as Pokemon 1.7', 'Doors, crafting, boxes, the bag and building work while transformed, also while flying · '
-                            'headbutt fruit trees · swim, dive and jump out of the water'),
-    ('Unlimited Crafting Storage Range 1.1', 'Portal Pods count too, at any distance'),
-    ('Quests (experimental)', 'New page under Island · finish a quest that is stuck, for example after Link Play'),
-    ('Reinstall the mods', 'The Mods page shows them as outdated · everyone in Link Play needs Play as Pokemon 1.7.18'),
+    ('More Island Map fixes', 'Undo and redo redraw the blocks they change · tool keys work after clicking a tool option · '
+                              'painted blocks show their colour · wrong 3D models replaced'),
 ]
-WHATS_NEW_PAGE = 'Mods'
+WHATS_NEW_PAGE = None

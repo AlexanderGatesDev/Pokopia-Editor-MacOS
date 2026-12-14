@@ -2,9 +2,9 @@
 
 Usage: py tools\\extract_block_table.py ROMFS_DIR
 
-Own finding (2026-11-18): in the item table (entry 983 of LD_C0_R.BIN, 68-byte records indexed by item ID) the u16 at
+Own finding (2026-11-18): in the item table (tools/rom_tables.py, records indexed by item ID) the u16 at
 +12 is the block id the item places when its sort code (u16 at +16) is 3000-3999 (terrain, floors, liquids), or when its
-collection byte (+58) is 1 (walls and floors). Island cells (STGDAT) store that block id in their low 11 bits.
+category byte is 1 (walls and floors). Island cells (STGDAT) store that block id in their low 11 bits.
 
 Output: 2048 records of 4 bytes, indexed by block id: u16 item ID (0 = none), u8 kind, u8 flags.
 Kinds: 1 natural terrain, 2 building block (floor / wall / road), 3 liquid.
@@ -17,11 +17,10 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extract_item_tags import read_entry  # noqa: E402
+import rom_tables as rt  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'data', 'blocks.bin')
-ITEM_TABLE, HEADER, RECORD = 983, 0x40, 68
 NONE, TERRAIN, BUILD, LIQUID = 0, 1, 2, 3
 F_NATURAL = 1
 NATURAL_SORTS = {495, 500, 501, 698, 705, 706}   # farm soil, seafloor algae, star-spotted rock, mossy ocean soil, blue rocks
@@ -38,13 +37,11 @@ def main():
     romfs = sys.argv[1]
     if not os.path.isfile(os.path.join(romfs, 'LI_C0_R.IDX')):
         sys.exit(f'No LI_C0_R.IDX in {romfs}; point this at the dumped romfs folder.')
-    table = read_entry(romfs, ITEM_TABLE)
-    count = (len(table) - HEADER) // RECORD
+    recs, f = rt.items(romfs)
     best = {}
-    for item in range(count):
-        rec = table[HEADER + item * RECORD:HEADER + (item + 1) * RECORD]
-        r = struct.unpack_from('<34H', rec)
-        kind_code, block, sort, group = r[4], r[6], r[8], rec[58]
+    for item, rec in enumerate(recs):
+        r = struct.unpack_from('<10H', rec)
+        kind_code, block, sort, group = r[4], r[6], r[8], rec[f['category']]
         if not block or block >= 2048:
             continue
         if 3900 <= sort < 4000 and kind_code == 1:

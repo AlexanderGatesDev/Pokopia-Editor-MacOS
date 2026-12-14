@@ -14,7 +14,7 @@ No buttons: install it and craft as usual.
   (right-click the game → Open Mod Data Location), then tick **Unlimited Crafting Storage Range** in the game's
   Properties → Add-Ons.
 - **Switch with Atmosphère:** copy the `atmosphere` folder to the root of the SD card.
-- **Recompia (PC port):** use `recompia_unlimited_crafting_storage_range-1.1.0.pkmod` instead
+- **Recompia (PC port):** use `recompia_unlimited_crafting_storage_range-1.2.0.pkmod` instead
   ([install steps](../../recompia/unlimited-crafting-storage-range/README.md)).
 
 It works together with Play as Pokemon.
@@ -24,7 +24,9 @@ hand, delete the old `Craft from Storage` folder first.
 
 ## Notes
 
-- Made for Pokopia 2.0.0 (update 655360, build 76A489F3BD3642FA). On other versions it is not applied.
+- For game 3.0.0 (build 24B7F2793553D9D2) and 2.0.x (update 655360, build 76A489F3BD3642FA); the files for both are
+  installed side by side. On other versions it is not applied. The 3.0.0 version (1.2) passes its offline tests but is
+  not tested in an emulator yet.
 - Counts storage boxes, chests, crates, big storage boxes and Portal Pods (1.1). Other furniture with slots is left alone.
 - While you use a crafting station, a box far away may show as in use.
 - Not tested in multiplayer.
@@ -35,4 +37,5 @@ The game keeps a short list of the boxes a station may use, filled by a scan of 
 station (main+0x7514E0, at most 4 boxes). After that scan the patch turns the list into "every box of this kind"
 entries, and wraps the two functions that turn a list entry into item slots (main+0x5B1C84 for counting,
 main+0x2EE4BC for checking and taking) so they cover all placed boxes. The code lives in unused padding after the
-game's code (main+0x2749C00), clear of Play as Pokemon's patch.
+game's code (main+0x2749C00), clear of Play as Pokemon's patch. These addresses are 2.0.x's; both versions are built
+from [src/crafting.s](src/crafting.s) by [src/build_emulator.py](src/build_emulator.py).

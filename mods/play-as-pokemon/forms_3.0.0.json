@@ -1,0 +1,31 @@
+{
+ "pokemon": {
+  "Alcremie": 438,
+  "Braixen": 435,
+  "Butterfree": 423,
+  "Caterpie": 421,
+  "Cresselia": 431,
+  "Delcatty": 427,
+  "Delibird": 207,
+  "Delphox": 436,
+  "Dodrio": 440,
+  "Doduo": 439,
+  "Fennekin": 434,
+  "Granbull": 425,
+  "Grotle": 429,
+  "Lilligant": 433,
+  "Metapod": 422,
+  "Milcery": 437,
+  "Petilil": 432,
+  "Skitty": 426,
+  "Slurpuff": 387,
+  "Snubbull": 424,
+  "Swirlix": 386,
+  "Torterra": 430,
+  "Turtwig": 428
+ },
+ "experimental": {
+  "Alcremie (alternate)": 441,
+  "Camera drone": 420
+ }
+}

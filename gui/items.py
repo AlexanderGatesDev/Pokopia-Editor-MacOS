@@ -304,6 +304,7 @@ class ItemBrowser(QWidget):
         self.mode = 'grid'
         self.category = None
         self.catalog = None
+        self.known = lambda kind, i: True       # False for an item this save's game version does not have
         self.only_icons = self.only_catalog = False
         self.only_tags = set()
         self.dedupe = True
@@ -444,6 +445,7 @@ class ItemBrowser(QWidget):
     def save_changed(self):
         c = self.app.save.common if self.app.save else None
         self.catalog = c.catalog_items() if c else None
+        self.known = c.knows if c else lambda kind, i: True
         self.refilter()
 
     # ---------- filtering ----------
@@ -453,6 +455,8 @@ class ItemBrowser(QWidget):
         ids = []
         cat, cata = self.category, self.catalog
         for i in pi.browsable_ids():
+            if not self.known('item', i):
+                continue
             if cat and pi.category(i) != cat:
                 continue
             if self.only_icons and not pi.has_icon(i):

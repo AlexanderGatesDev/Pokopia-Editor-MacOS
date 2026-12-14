@@ -147,7 +147,7 @@ class CollectionPage(Page):
         lay.addWidget(co)
 
         lay.addWidget(W.bullets([
-            'Bubbly Basin has its own tab in the game, so the game\'s totals look lower',
+            'Bubbly Basin and Dazzling have their own tabs in the game, so the game\'s totals look lower',
             'Items: fills the item list, not your bag',
             'Pokémon: fills the Pokédex; nobody moves in',
             'Habitats: marked built, nothing placed on the island',
@@ -164,7 +164,7 @@ class CollectionPage(Page):
         left = 0
         for kind, title, _, _ in KINDS:
             r = self.sum[kind]
-            total = len(ps.COLLECTION[kind])
+            total = len(c.entries(kind))
             full, part = c.collection_count(kind), c.collection_count(kind, 1)
             _, pname, fname = ps.COLLECTION_INFO[kind]
             extra = f' · {part - full} {pname}' if part > full and pname else ''
@@ -175,8 +175,9 @@ class CollectionPage(Page):
             left += total - full
         self.all_btn.setEnabled(left > 0)
         for key, row in self.up_w.items():
+            row.setVisible(key in c.upgrade_keys())
             row.toggle.set_quiet(c.upgrade(key))
-        self.up_all.setEnabled(not all(c.upgrade(k) for k in ps.UPGRADES))
+        self.up_all.setEnabled(not all(c.upgrade(k) for k in c.upgrade_keys()))
         self.coins_card.set_subtitle(f'{c.coins:,} in the save')
         self.coins.setValue(max(0, min(ps.COINS_MAX, c.coins)))
         self.fill()
@@ -210,7 +211,7 @@ class CollectionPage(Page):
         scroll = self.list.verticalScrollBar().value() if self.filled == kind else 0
         self.list.blockSignals(True)
         self.list.clear()
-        for i, name in ps.COLLECTION[kind]:
+        for i, name in c.entries(kind):
             st = c.collection_state(kind, i)
             if (self.missing.isChecked() and st == 2) or (text and text not in name.lower()):
                 continue
@@ -231,7 +232,7 @@ class CollectionPage(Page):
         self.list.blockSignals(False)
         self.list.verticalScrollBar().setValue(scroll)
         self.filled = kind
-        total = len(ps.COLLECTION[kind])
+        total = len(c.entries(kind))
         full, part = c.collection_count(kind), c.collection_count(kind, 1)
         extra = f' · {part - full} {pname}' if part > full and pname else ''
         title = dict((k, t) for k, t, _, _ in KINDS)[kind]
@@ -279,7 +280,7 @@ class CollectionPage(Page):
         self.app.do(f'{label}: {"on" if on else "off"}', lambda: self.c.set_upgrade(key, on))
 
     def all_upgrades(self):
-        self.app.do('Switch all upgrades on', lambda: [self.c.set_upgrade(k) for k in ps.UPGRADES])
+        self.app.do('Switch all upgrades on', lambda: [self.c.set_upgrade(k) for k in self.c.upgrade_keys()])
 
     def set_coins(self):
         v = self.coins.value()

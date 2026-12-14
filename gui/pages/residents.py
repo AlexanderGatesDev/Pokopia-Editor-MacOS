@@ -1,14 +1,16 @@
 import datetime
 from PySide6.QtCore import QTimer, QAbstractTableModel, QModelIndex, QRectF, QSize, Qt, QItemSelectionModel
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QSlider,
-                               QSpinBox, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListView,
+                               QListWidget, QListWidgetItem, QSlider, QSpinBox, QStyle, QStyledItemDelegate, QTableView,
+                               QVBoxLayout, QWidget)
 
 import pokopia_save as ps
 from gui import theme as T
 from gui import widgets as W
+from gui.dialogs import Dialog
 from gui.pages.base import Page
-from gui.tiles import paint_tag
+from gui.tiles import IconTile, paint_tag
 
 COLS = ['Pokémon', 'Friendship', 'Thank points', 'Gift level', 'Home', 'First met']
 KEYS = [lambda v: v['name'].lower(), lambda v: v['friendship'], lambda v: v['thank_points'],
@@ -125,6 +127,49 @@ class ResidentDelegate(QStyledItemDelegate):
         return QSize(100, 52)
 
 
+class AccessoryPicker(Dialog):
+    """Choose what a resident wears in one place. After exec: .choice = the accessory number, 0 = nothing."""
+
+    def __init__(self, app, who, part, choices, current):
+        super().__init__(app, f'{who}: {part.lower()}', 640, 520)
+        self.choice = current
+        self.lay.addWidget(W.label(f'{who}  ·  {part}', 'h2'))
+        self.q = W.SearchField('Filter by name')
+        self.q.textChanged.connect(self.filter)
+        self.lay.addWidget(self.q)
+        lw = self.list = QListWidget()
+        lw.setViewMode(QListView.IconMode)
+        lw.setResizeMode(QListView.Adjust)
+        lw.setMovement(QListView.Static)
+        lw.setIconSize(QSize(56, 56))
+        lw.setGridSize(QSize(112, 104))
+        lw.setWordWrap(True)
+        lw.setSpacing(4)
+        blank = QPixmap(56, 56)
+        blank.fill(Qt.transparent)
+        for n in [0] + choices:
+            it = QListWidgetItem(QIcon(app.assets.item(ps.ACCESSORIES[n][0], 56) if n else blank),
+                                 ps.accessory_name(n) if n else 'Nothing')
+            it.setData(Qt.UserRole, n)
+            lw.addItem(it)
+            if n == current:
+                lw.setCurrentItem(it)
+        lw.itemClicked.connect(self.pick)
+        lw.itemActivated.connect(self.pick)
+        self.lay.addWidget(lw, 1)
+        self.lay.addLayout(W.hbox(None, W.button('Cancel', slot=self.reject)))
+
+    def filter(self, text):
+        t = text.strip().lower()
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            it.setHidden(bool(t) and t not in it.text().lower())
+
+    def pick(self, it):
+        self.choice = it.data(Qt.UserRole)
+        self.accept()
+
+
 class ResidentsPage(Page):
     title, nav, glyph = 'Residents', 'Residents', T.G['people']
     subtitle = 'Friendship, conversations and homes of the Pokémon living with you'
@@ -216,6 +261,26 @@ class ResidentsPage(Page):
         self.talk.toggle.toggled.connect(self.set_talk)
         d.body.addWidget(self.talk)
         d.body.addWidget(W.hline())
+        self.acc_box = QWidget()
+        ab = QVBoxLayout(self.acc_box)
+        ab.setContentsMargins(0, 0, 0, 0)
+        ab.setSpacing(6)
+        self.acc_clear = W.button('Take all off', slot=self.clear_accessories, small=True)
+        ab.addLayout(W.hbox(W.label('ACCESSORIES', 'caps'), None, self.acc_clear))
+        ag = QGridLayout()
+        ag.setSpacing(6)
+        self.acc_tiles = []
+        for k in range(ps.ACCESSORY_SLOTS):
+            t = IconTile('', lambda s, k=k: self.acc_pixmap(k, s), size=(56, 66), parent=self.acc_box)
+            t.clicked.connect(lambda k=k: self.pick_accessory(k))
+            t.hide()
+            self.acc_tiles.append(t)
+        self.acc_grid = ag
+        ag.setColumnStretch(5, 1)
+        ab.addLayout(ag)
+        ab.addWidget(W.bullets(['Free: nothing leaves or enters your bag'], 'small'))
+        ab.addWidget(W.hline())
+        d.body.addWidget(self.acc_box)
         g = QGridLayout()
         g.setHorizontalSpacing(12)
         g.setVerticalSpacing(6)
@@ -282,6 +347,7 @@ class ResidentsPage(Page):
         on = bool(sel and c)
         for w in (self.slider, self.spin, self.talk):
             w.setEnabled(on)
+        self.show_accessories(sel[0] if len(sel) == 1 else None)
         if not on:
             self.portrait.setPixmap(self.app.assets.villager(78, 132, circle=True))
             self.d_name.setText('Select a resident')
@@ -310,6 +376,52 @@ class ResidentsPage(Page):
         self.info['Position'].setText('X {}   Y {}   Z {}'.format(*v['home_xyz']) if v['home_xyz'] else '-')
         ok = len(sel) == 1 and v['home_xyz'] and v['home_area'] in self.app.save.stage_files()
         self.map_btn.setEnabled(bool(ok))
+
+    # ---------- accessories (3.0.0 saves) ----------
+    def show_accessories(self, i):
+        slots = self.c.accessory_slots(i) if self.c and i is not None else []
+        self.acc_at = (i, dict(slots))
+        self.acc_box.setVisible(bool(slots))
+        worn = False
+        for t in self.acc_tiles:  # lay the visible slots out 5 to a row, in order
+            self.acc_grid.removeWidget(t)
+        shown = 0
+        for k, t in enumerate(self.acc_tiles):
+            part = dict(slots).get(k)
+            t.setVisible(bool(part))
+            if not part:
+                continue
+            self.acc_grid.addWidget(t, shown // 5, shown % 5)
+            shown += 1
+            n, _ = self.c.accessory(i, k)
+            worn = worn or bool(n)
+            t.title = ps.body_part_name(part)
+            t.set_state(bool(n), tip=f'{t.title}: {ps.accessory_name(n) if n else "nothing"}')
+        self.acc_clear.setEnabled(worn)
+
+    def acc_pixmap(self, k, size):
+        i, slots = getattr(self, 'acc_at', (None, {}))
+        n = self.c.accessory(i, k)[0] if self.c and k in slots else 0
+        if n in ps.ACCESSORIES:
+            return self.app.assets.item(ps.ACCESSORIES[n][0], size)
+        return T.glyph_pixmap(T.G['add'], size, T.P['muted'])
+
+    def pick_accessory(self, k):
+        i, slots = self.acc_at
+        if k not in slots:
+            return
+        n, _ = self.c.accessory(i, k)
+        who, part = self.c.get_villager(i)['name'], ps.body_part_name(slots[k])
+        dlg = AccessoryPicker(self.app, who, part, self.c.accessory_choices(i, k), n)
+        if dlg.exec() and dlg.choice != n:
+            what = ps.accessory_name(dlg.choice) if dlg.choice else 'nothing'
+            self.app.do(f'{who}: {part.lower()} accessory {what}', lambda: self.c.set_accessory(i, k, dlg.choice))
+
+    def clear_accessories(self):
+        i, slots = self.acc_at
+        if slots:
+            self.app.do(f'{self.c.get_villager(i)["name"]}: accessories off',
+                        lambda: [self.c.set_accessory(i, k, 0) for k in slots])
 
     def bump(self, d):
         sel = self.selected()

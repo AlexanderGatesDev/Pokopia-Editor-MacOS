@@ -2,7 +2,7 @@
 
 The [Play as Pokemon](../../mods/play-as-pokemon/README.md) mod for [Recompia](https://github.com/Dittobyte/Recompia), the PC port of Pokopia. Turn into any Pokémon in Pokopia. Use their abilities: flying Pokémon can fly, and Grow, Burn, Water and Generate Pokémon can use their ability. Works in co-op / Link Play: every player needs the mod installed.
 
-**Game version 2.0.1 only** (the version Recompia needs). Windows and Linux (x86-64; the Linux library needs glibc 2.17 or newer). The Linux build is untested in game so far.
+**Game 3.0.0 and 2.0.1, with Recompia 0.25.4 or newer.** Recompia 0.25.0 to 0.25.3 can't load it on game 3.0.0: update Recompia first. Tested in game on 3.0.0. Windows and Linux (x86-64; the Linux library needs glibc 2.17 or newer). The Linux build is untested in game so far.
 
 ## Controls
 
@@ -16,8 +16,10 @@ The [Play as Pokemon](../../mods/play-as-pokemon/README.md) mod for [Recompia](h
 | **ZL + ZR** held while flying | Drop out of the air (press ZR again to take off) |
 | **ZR** (Pokémon that can't fly) or **ZL + D-pad Down** (any) | Use the Pokémon's ability on what is in front of you. Not ZL + D-pad Down while you hold a block or other item: the game raises and lowers it with ZL + D-pad Up / Down (1.7.1) |
 | **A** | Open doors, use the crafting bench and boxes, pick things up, as the human does (1.7.0); headbutt a fruit tree so its fruit falls (1.7.1) |
+| **Y** facing a resident that wears accessories | Remove Accessories, as the human does (1.9.3, game 3.0.0) |
 | **The bag** | Opens while flying too (1.7.1) |
 | **Pick up** while flying | Items lying around show their Pick Up prompt while you fly next to them (1.7.12) |
+| **Left stick click** while walking | Sprint, as the human does; click again or let the stick go to stop (1.9.4) |
 | **Left stick tilted all the way** | Fly and swim at full speed at once (1.7.1) |
 | **ZL** while swimming | Dive under the surface; **ZR** rises again, and at the surface does what it does on land (1.7.1) |
 | **D-pad Up** facing a resident | Ask it to follow you, as the human does; **hold D-pad Up** to send your followers back (1.7.7) |
@@ -27,11 +29,11 @@ Keyboard players can change the F3 and F4 keys, and set a key for "turn into" on
 
 ## Install
 
-1. Copy `recompia_play_as_pokemon-1.7.18.pkmod` into Recompia's `mods` folder (on Windows, next to `pkp.exe`), and remove an older version of it.
+1. Copy `recompia_play_as_pokemon-1.9.4.pkmod` into Recompia's `mods` folder (on Windows, next to `pkp.exe`), and remove an older version of it.
 2. Open `PokopiaLauncher.exe`, go to **Mods**, and allow the new mod's code when it asks.
-3. The first time these hook points are installed, the launcher rebuilds the game once before the next start (a few minutes). Updating from a version older than 1.5.0 rebuilds once more (1.5.0 added the hook point `motion_reset`); 1.6.0 added none; 1.7.0 adds `face`, `chair_use`, `bed_use` and `attach`, 1.7.1 adds `air_menu`, `flag_get`, `can_dive` and `drown`, 1.7.2 adds `place_motion`, 1.7.3 to 1.7.6 add none, 1.7.7 adds `emote` and `remote_motion`, 1.7.8 to 1.7.11 add none, 1.7.12 adds `air_act`, 1.7.13 adds `bag_motion`, 1.7.14 to 1.7.16 add none, 1.7.17 adds `swim_cond` and 1.7.18 adds none, so each of those updates rebuilds once more. Then press **Play**.
+3. The first time these hook points are installed, the launcher rebuilds the game once before the next start (a few minutes). Updating from a version older than 1.5.0 rebuilds once more (1.5.0 added the hook point `motion_reset`); 1.6.0 added none; 1.7.0 adds `face`, `chair_use`, `bed_use` and `attach`, 1.7.1 adds `air_menu`, `flag_get`, `can_dive` and `drown`, 1.7.2 adds `place_motion`, 1.7.3 to 1.7.6 add none, 1.7.7 adds `emote` and `remote_motion`, 1.7.8 to 1.7.11 add none, 1.7.12 adds `air_act`, 1.7.13 adds `bag_motion`, 1.7.14 to 1.7.16 add none, 1.7.17 adds `swim_cond`, 1.7.18 to 1.9.1 add none, 1.9.2 adds `gfx_arena` and `gfx_pools`, 1.9.3 adds `undress` (game 3.0.0) and 1.9.4 adds none, so each of those updates rebuilds once more. Then press **Play**.
 
-The game log (`pkp.log`) should show `play_as_pokemon 1.7.18 started` and `[play_as_pokemon] ready: ZL + L3 or F4 turns into Cramorant and back, ...`.
+The game log (`pkp.log`) should show `play_as_pokemon 1.9.4 started` and `[play_as_pokemon] ready: ZL + L3 or F4 turns into Cramorant and back, ...`.
 
 ## Choosing the Pokémon
 
@@ -44,6 +46,16 @@ In the launcher's **Mods** page, or in game with **F1 → Mods**:
 The F3 / ZL + R3 list opens on the Pokémon you are, or the one ZL + L3 would turn you into, and lists only Pokémon and forms: turn back with ZL + L3 (1.7.1). A change made in F1 while you are transformed turns you into the new Pokémon at once. The list and ZL + D-pad Left / Right pick one for this session only: the settings stay as they are.
 
 The other settings switch flying, the Left / Right picking, the name message and using doors and the rest while transformed off.
+
+## Graphics memory at 4K (1.9.2)
+
+The game keeps everything it draws in one block of graphics memory. At 2160p Recompia stops that block at 4095 MB, which is about 550 MB too little. In game 3.0.0 a grown town can fill it while the world loads, and then no Pokémon, resident or object loads any more.
+
+- **1.9.2 fixes it:** the mod gives the block its full size (4652 MB at 2160p). Nothing to set. At 1440p and below nothing changes.
+- **Update:** the launcher rebuilds the game once (two new hook points).
+- `pkp.log` should show `graphics memory: the pool for textures and models is 4652 MB instead of 4095`.
+- **If it is full anyway:** the mod checks for room before it loads a Pokémon. It unloads your last Pokémon first if that helps (you are human for a few seconds). Otherwise you stay human and a message says so: set **Render resolution** to **1440p** or lower and restart.
+- If the message says the game **ran out** of graphics memory, its loader has already stopped: save and restart the game.
 
 ## Flying
 
@@ -59,14 +71,14 @@ A transformed Pokémon can use its town specialty: press **ZR**, or **ZL + D-pad
 
 | Ability | Pokémon | Does |
 |---|---|---|
-| **Grow** | Bulbasaur, Oddish, Snivy, Rowlet, Corsola, Applin, ... (35) | The crops and plants in front of you grow a stage, each once, as when a resident uses Grow |
-| **Burn** | Charmander, Vulpix, Torchic, Litwick, Frillish, ... (38) | The object in front of you is burnt: a campfire lights |
+| **Grow** | Bulbasaur, Oddish, Snivy, Rowlet, Corsola, Applin, Turtwig, Petilil, ... (40) | The crops and plants in front of you grow a stage, each once, as when a resident uses Grow |
+| **Burn** | Charmander, Vulpix, Torchic, Litwick, Frillish, Fennekin, ... (41) | The object in front of you is burnt: a campfire lights |
 | **Water** | Squirtle, Piplup, Marill, Lapras, Mudkip, Horsea, ... (50) | Sludge that is not bubbled yet (Bleak Beach) gets Bubbled, with the Bubble animation. Otherwise the Water Gun: it waters soil and plants, washes bubbled sludge away and puts out burning items in front of you (1.7.13) |
 | **Generate** | Pikachu, Pawmi, Mareep, Magnemite, Chinchou, Stunfisk, ... (32) | The light or machine in front of you is powered |
 
 The setting **Ability** is `Auto` by default: each Pokémon uses its own specialty. Pick Grow, Burn, Water or Generate there to use that one with any Pokémon. A Pokémon without one of these says so when you press the button. Flying Pokémon with one of these (Charizard: Burn and Fly) fly with ZR and use the other with ZL + D-pad Down.
 
-Burn, Generate and Bubble act as one of the Pokémon living in the area (the game only lets a town Pokémon light a campfire), so a Pokémon must live where you are. The other specialties (Chop, Crush, Recycle, Search, ...) are not in yet: the game does those inside each Pokémon's job routine, not as an effect the mod can call. Which Pokémon has which specialty comes from the lists on pokopialab.com and, since 1.7.18, Serebii's for the Bubbly Basin Pokémon and the others those lists missed (Corsola, Dhelmise, the Horsea and Chinchou lines, Mudkip, Popplio, Frillish, Stunfisk, Pincurchin, Feebas, Applin, Hoppip, ...). Lanturn has two: Generate on a light or machine in front of you, Water otherwise.
+Burn, Generate and Bubble act as one of the Pokémon living in the area (the game only lets a town Pokémon light a campfire), so a Pokémon must live where you are. The other specialties (Chop, Crush, Recycle, Search, ...) are not in yet: the game does those inside each Pokémon's job routine, not as an effect the mod can call. Which Pokémon has which specialty is the game's own table since 1.9.0 (it agrees with every entry of the earlier lists, from pokopialab.com and, since 1.7.18, Serebii's for the Bubbly Basin Pokémon and the others those lists missed (Corsola, Dhelmise, the Horsea and Chinchou lines, Mudkip, Popplio, Frillish, Stunfisk, Pincurchin, Feebas, Applin, Hoppip, ...)). Lanturn has two: Generate on a light or machine in front of you, Water otherwise.
 
 Press the button once you have finished transforming: a press during the transformation is ignored (`busy` in `pkp.log`).
 
@@ -149,6 +161,10 @@ Some of the human's things don't suit a Pokémon, so the mod keeps them away:
 
 `pkp.log` notes these: `interacting: <Pokémon> (form N) can use doors, the bench, the bag and build`, `no sitting for ...`, `no lying down for ...` and `nothing in hand for ...`.
 
+**Removing accessories** (1.9.3, game 3.0.0): next to Talk, the game offers **Remove Accessories** (Y) for a resident that wears some, but only to the human. The target finder (`main+0x447504`) asks the player's virtual `0x100` ("is the player transformed") and only then whether the resident wears anything (`main+0x2E2CE0`). Hook point `undress` (`main+0x447D40`) answers "no" there for your Pokémon. The rest is a talk like any other, so you stay a Pokémon.
+
+**Walking speed** (1.9.4): each Pokémon has its own from the game (in cm a second: Corsola runs at 70, most Pokémon at 250 to 400, the human at 350). As a Pokémon you now walk and run at 1.5 times its own speed, and sprint at 2 times (before, a Pokémon could not sprint). So a slow Pokémon stays slower than a fast one. The human, Ditto's own forms (Surf, Rollout, Glide, Magnet Rise), the residents, swimming and flying are not changed, and there is nothing to set. `pkp.log` shows the numbers: `speed: Corsola walks at 20 and runs at 70, here at 30 and 105`. A speed that another mod has changed is left alone.
+
 **Building with an item in hand** (1.7.1): ZL + D-pad Up / Down raise and lower the block you're about to place and ZL + D-pad Left / Right rotate an object, but ZL + D-pad Down also used the ability and Left / Right picked another Pokémon. While you hold something to place (a block, furniture) the mod leaves those three to the game, transformed or not; ZR (Pokémon that can't fly) and the ability key still work. The mod tells from the player's item-in-hand state (`+0x53A8` = 2, the held item `+0x2AD8`, the placement preview `+0x36A0`).
 
 **Building while flying** (fixed in 1.7.2): in the air, A often did nothing with the preview block showing. The game picks an animation for placing from where the block goes: beside a flying body it picks motion 740, which no Pokémon has, and the action starter (`main+0x27DA60`) refuses an action whose motion the form lacks. Blocks one layer up or down use 793 / 794, which Pokémon have, so those worked. A new hook point, `place_motion` (`main+0x27E540`, just after the motion is picked), swaps in 793 (or 794) when you place something as a Pokémon whose form lacks the motion.
@@ -207,6 +223,14 @@ The emulator version is an IPS patch plus a cheat file. Recompia runs the game a
 - following and emotes (1.7.7): the follow command waits for motion kind 46 on the player (player vfunc 0x228, main+0x3FC460), which returns the byte at player `+0x59EC` when it is 1..100: a tap of D-pad Up sets it to 46 for 0.12 s; the stop is player vfunc 0x220 (`main+0x2DF220`) called with event 47. The follow manager is `[main+0x35659F8]` (a resident's leader at `+0x35F0`). The emotes are residents' actions (e.g. 882, 1022) requested on the player; the wheel's human emote (actions 500..552, started at `main+0x2DF01C`) becomes one of them at `main+0x2DF014` (`emote`). `remote_motion` (FUN `main+0x71B590`'s entry) turns the record id a game receives into that record's global motion id;
 - abilities: the residents' specialty actions (Burn 700, Water 703, Bubble 705, Grow 706, Generate 709) only animate when the player asks for them, because the game applies their effect for residents only. So the mod plays the action for the animation and calls the effect itself on the cell in front of the player (found as the game finds the target of the player's own moves): Grow `main+0x1F1200`, Burn and Generate `main+0x77CEA0` (the object at the cell, as a town Pokémon), Bubble the handler of action 705, the Water Gun's hit `main+0x3694C0`.
 
+**Game 3.0.0** (1.8.0): one library runs on both game versions. `mod.toml` lists every hook point for each version, and `src/layout.h` holds the places that differ (functions, globals, structure offsets); the mod picks the column by the game version the host reports and refuses any other. The addresses in this README are those of 2.0.1. Besides moved offsets, 3.0.0 changed the motion transitions (the command is a u16 at `+0xA`, its argument at `+0x32`, the target at `+0x12`), allows 143 entities instead of 75, and gave two functions the mod calls one more argument.
+
+**Graphics memory** (1.9.1): textures, models and render targets share one pool (`[[[main+0x35AEBF0] + 0xF0] + 0x18] + 0x48B8`, 3.0.0: `main+0x3732800`; its free blocks are the list at `+0x30`). It is 3700 MB in 3.0.0. Recompia adds 160 bytes per pixel above 1080p, up to 4095 MB, so 4K gets about 550 MB less than it needs. When a texture does not fit, the resource manager sets bit 31 of its state (`+0x2C0`), which nothing clears: its thread runs in circles and every later load waits for ever. So the mod asks for a package only when the free blocks hold it (`mods/play-as-pokemon/graphics_memory.json`, measured per form, with the largest single piece) and 8 MB more, since the game loads residents itself. A Pokémon that lives nearby is loaded already and needs no room.
+
+**A larger pool** (1.9.2): Recompia's limit of 4095 MB is there in case the game's allocator keeps 32-bit offsets. It does not: offsets, sizes and the pool's storage size are 64 bits from end to end. So two hooks add what was cut off, right after Recompia's own have written their sizes: `gfx_arena` (entry of `main+0x22E480`, 3.0.0: `main+0x249600`; the arena all pools come from, `[x1+0x48]`) and `gfx_pools` (entry of `main+0x1793DB0`, 3.0.0: `main+0x18DA050`; the pool, `[x1+0x98]`). They act only on exactly the sizes Recompia writes when it cut the pool off, so they do nothing at lower resolutions or once Recompia lifts its limit. The emulator build has no render resolutions and no such hooks.
+
+**The forms of game 3.0.0** (1.9.0): `mods/play-as-pokemon/forms_3.0.0.json`. A form is a record of the character definitions (LINKDATA 1147 in 3.0.0); 25 records have a model in 3.0.0 and had none in 2.0.1, and those are all of them: 23 Pokémon, a second Alcremie record (441, the same model as 438) and a nameless one (420). The game's code puts 420 in front of the camera, so it is taken to be the new camera drone. Names come from the game's Pokémon table (LINKDATA 519: u16 form at `+6`, name at `+18`). On game 2.0.1 the mod refuses them.
+
 A test slot in unused game memory (`main+0x3D14D00`, used by nothing in normal play) lets a script on the PC run single ability steps; it does nothing unless a script writes its marker.
 
 The source is `src/play_as_pokemon.c`. `include/modtopia/modtopia.h` is the Modtopia SDK header (MIT, see the LICENSE beside it).
@@ -217,4 +241,6 @@ The source is `src/play_as_pokemon.c`. `include/modtopia/modtopia.h` is the Modt
 py recompia\play-as-pokemon\build.py --zig "C:\path\to\recompia\tools\build\zig\zig.exe"
 ```
 
-It writes `src/forms.h` and `mod.toml` from `mods/play-as-pokemon/pokemon.json` and `experimental.json`, compiles `mod.dll` with zig (Recompia ships one under `tools/build/zig`) and `mod.so` for Linux (with zig if it has Linux headers, else with clang + ld.lld: `--clang PATH`, e.g. llvm-mingw's), and packs `dist/recompia_play_as_pokemon-<version>.pkmod` with a `.sha256` file beside it.
+Recompia 0.25.0 to 0.25.3 plan every mod for game 2.0.1, whatever the game files are ([Dittobyte/Recompia#1299](https://github.com/Dittobyte/Recompia/issues/1299)), so a 3.0.0 mod gets no hooks there. `--launcher-0.25` builds a package for those versions (`-game3.0.0` in its name: the 2.0.1 list holds the 3.0.0 places), which does not work on game 2.0.1. Recompia 0.25.4 fixed it, so releases use the normal package.
+
+It writes `src/forms.h` and `mod.toml` from `mods/play-as-pokemon/pokemon.json`, `experimental.json`, `forms_3.0.0.json` and `graphics_memory.json`, compiles `mod.dll` with zig (Recompia ships one under `tools/build/zig`) and `mod.so` for Linux (with zig if it has Linux headers, else with clang + ld.lld: `--clang PATH`, e.g. llvm-mingw's), and packs `dist/recompia_play_as_pokemon-<version>.pkmod` with a `.sha256` file beside it.

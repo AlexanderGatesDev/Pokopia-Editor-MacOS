@@ -2,7 +2,7 @@
 
 Turn into any Pokémon in Pokopia. Use their abilities: flying Pokémon can fly, and Grow, Burn, Water and Generate Pokémon can use their ability. Works in co-op / Link Play: every player needs the mod installed.
 
-Only works on **Pokopia 2.0.0, update 655360**.
+Works on **game 3.0.0** and **2.0.x (update 655360)**. The files for both are included; the right ones are used by themselves. The 3.0.0 version is not tested in an emulator yet.
 
 ## Install
 
@@ -22,6 +22,7 @@ Only works on **Pokopia 2.0.0, update 655360**.
 | A | Open doors, use the crafting bench and boxes, open the bag and build, as your character does (also while flying or swimming), and headbutt fruit trees (the Pokémon does its "Powerful physical attack" and the fruit falls). Chairs and beds stay for your character |
 | ZL (while swimming) | Dive under the surface. ZR rises again, all the way up from deep water |
 | R (while swimming) | Jump, as high as on land: enough to get out of the water onto the shore. Works while swimming forward too |
+| Y (facing a resident with accessories) | Remove Accessories (game 3.0.0) |
 | D-pad Up (facing a resident) | Ask it to follow you. Hold D-pad Up to send your followers back |
 | D-pad Down | The game's emote wheel: while you're a Pokémon, an emote you pick plays one of the Pokémon's own emotes |
 
@@ -35,18 +36,18 @@ While playing, ZL + D-pad Left / Right go through every Pokémon from A to Z. If
 
 You start as **Ditto**. To start as a different Pokémon:
 
-1. Open the file `76A489F3BD3642FA.txt` in Notepad. It is in the `cheats` folder you unzipped.
-2. Near the top, find this line:
+1. Open the file for your game in Notepad: `24B7F2793553D9D2.txt` for game 3.0.0, `76A489F3BD3642FA.txt` for 2.0.x. It is in the `cheats` folder you unzipped.
+2. Near the top, find the line that starts with `020F0000`. On game 3.0.0 it is:
 
    ```
-   020F0000 03D14C06 00000046
+   020F0000 03E9DC06 00000046
    ```
 
 3. Change **only the last 8 characters**, `00000046`, to the code of your Pokémon from the list below.
    For example, for Pikachu the line becomes:
 
    ```
-   020F0000 03D14C06 00000002
+   020F0000 03E9DC06 00000002
    ```
 
 4. Save the file and restart the game.
@@ -55,7 +56,7 @@ You start as **Ditto**. To start as a different Pokémon:
 
 ## Pokémon codes
 
-Press **Ctrl+F** to search for a Pokémon.
+Press **Ctrl+F** to search for a Pokémon. Those marked * are new in game 3.0.0 and only work there.
 
 | Pokémon             | Code     |
 |---------------------|----------|
@@ -63,6 +64,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Absol               | 00000138 |
 | Aerodactyl          | 0000007A |
 | Alakazam            | 0000000F |
+| Alcremie *          | 000001B6 |
 | Alomomola           | 00000181 |
 | Altaria             | 00000137 |
 | Amaura              | 00000121 |
@@ -88,14 +90,17 @@ Press **Ctrl+F** to search for a Pokémon.
 | Blaziken            | 000000E3 |
 | Blissey             | 00000057 |
 | Bonsly              | 0000012C |
+| Braixen *           | 000001B3 |
 | Brionne             | 0000015A |
 | Bruxish             | 00000188 |
 | Buizel              | 0000017D |
 | Bulbasaur           | 0000001B |
+| Butterfree *        | 000001A7 |
 | Cacnea              | 000000ED |
 | Cacturne            | 000000EE |
 | Carkol              | 0000012F |
 | Carvanha            | 0000016C |
+| Caterpie *          | 000001A5 |
 | Ceruledge           | 00000127 |
 | Chandelure          | 0000008A |
 | Chansey             | 00000042 |
@@ -126,6 +131,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Cramorant           | 00000124 |
 | Cranidos            | 000000F3 |
 | Crawdaunt           | 0000015D |
+| Cresselia *         | 000001AF |
 | Crobat              | 000000D6 |
 | Croconaw            | 00000164 |
 | Cubone              | 00000129 |
@@ -134,11 +140,16 @@ Press **Ctrl+F** to search for a Pokémon.
 | Dartrix             | 00000067 |
 | Decidueye           | 00000068 |
 | Dedenne             | 00000123 |
+| Delcatty *          | 000001AB |
+| Delibird *          | 000000CF |
+| Delphox *           | 000001B4 |
 | Dhelmise            | 00000189 |
 | Diglett             | 0000000D |
 | Dipplin             | 00000192 |
 | Ditto               | 00000046 |
 | DJ Rotom            | 00000133 |
+| Dodrio *            | 000001B8 |
+| Doduo *             | 000001B7 |
 | Dragapult           | 000000BD |
 | Dragonair           | 0000007C |
 | Dragonite           | 0000007D |
@@ -168,6 +179,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Farfetch’d          | 00000134 |
 | Farigiraf           | 00000142 |
 | Feebas              | 0000016A |
+| Fennekin *          | 000001B2 |
 | Feraligatr          | 00000165 |
 | Fidough             | 00000131 |
 | Finneon             | 0000017F |
@@ -204,9 +216,11 @@ Press **Ctrl+F** to search for a Pokémon.
 | Goodra              | 0000008D |
 | Goomy               | 0000008B |
 | Gourgeist           | 00000161 |
+| Granbull *          | 000001A9 |
 | Graveler            | 0000003A |
 | Greninja            | 0000006E |
 | Grimer              | 00000014 |
+| Grotle *            | 000001AD |
 | Growlithe           | 00000033 |
 | Grubbin             | 0000008E |
 | Gulpin              | 00000082 |
@@ -250,6 +264,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Larvesta            | 0000013C |
 | Larvitar            | 000000C5 |
 | Leafeon             | 00000060 |
+| Lilligant *         | 000001B1 |
 | Litwick             | 00000088 |
 | Lombre              | 000000A1 |
 | Lotad               | 000000A0 |
@@ -281,8 +296,10 @@ Press **Ctrl+F** to search for a Pokémon.
 | Meowth              | 00000070 |
 | Metagross           | 000000F1 |
 | Metang              | 000000F0 |
+| Metapod *           | 000001A6 |
 | Mew                 | 0000004D |
 | Mewtwo              | 0000004C |
+| Milcery *           | 000001B5 |
 | Milotic             | 0000016B |
 | Mime Jr.            | 000000B4 |
 | Mimikyu             | 00000091 |
@@ -311,6 +328,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Peakychu            | 00000075 |
 | Pelipper            | 00000117 |
 | Persian             | 00000071 |
+| Petilil *           | 000001B0 |
 | Phione              | 0000015E |
 | Pichu               | 0000004E |
 | Pidgeot             | 00000110 |
@@ -358,14 +376,17 @@ Press **Ctrl+F** to search for a Pokémon.
 | Shellos (2)         | 000000FA |
 | Shieldon            | 000000F5 |
 | Skiploom            | 00000149 |
+| Skitty *            | 000001AA |
 | Skwovet             | 00000092 |
 | Sliggoo             | 0000008C |
 | Slowbro             | 0000003C |
 | Slowking            | 00000052 |
 | Slowpoke            | 0000001E |
+| Slurpuff *          | 00000183 |
 | Smearguru           | 000000C3 |
 | Snivy               | 000000FE |
 | Snorlax             | 0000001A |
+| Snubbull *          | 000001A8 |
 | Spinarak            | 0000006F |
 | Sprigatito          | 000000BE |
 | Squirtle            | 00000004 |
@@ -378,6 +399,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Swablu              | 00000136 |
 | Swalot              | 00000083 |
 | Swampert            | 0000017B |
+| Swirlix *           | 00000182 |
 | Sylveon             | 00000065 |
 | Tangela             | 00000015 |
 | Tangrowth           | 0000001D |
@@ -391,6 +413,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Tinkmaster          | 000000CC |
 | Torchic             | 000000E1 |
 | Torkoal             | 000000B0 |
+| Torterra *          | 000001AE |
 | Totodile            | 00000157 |
 | Toxapex             | 0000016F |
 | Toxel               | 00000093 |
@@ -398,6 +421,7 @@ Press **Ctrl+F** to search for a Pokémon.
 | Toxtricity (2)      | 00000104 |
 | Trapinch            | 000000EA |
 | Trubbish            | 00000086 |
+| Turtwig *           | 000001AC |
 | Typhlosion          | 00000114 |
 | Tyranitar           | 000000C7 |
 | Tyrantrum           | 00000120 |
@@ -441,12 +465,14 @@ These are not Pokémon: story objects and the shapes Ditto takes for its moves. 
 
 | Form                                  | Code     |
 |---------------------------------------|----------|
+| Alcremie (alternate) *                | 000001B9 |
 | Barrel with bottle                    | 0000010C |
+| Camera drone *                        | 000001A4 |
 | Ditto (Glide form)                    | 00000099 |
+| Ditto (human form, underwater sounds) | 000000D0 |
 | Ditto (Magnet Rise form)              | 00000128 |
 | Ditto (Rollout form)                  | 000000CE |
 | Ditto (Surf form)                     | 0000001F |
-| Ditto (human form, underwater sounds) | 000000D0 |
 | Ditto flag                            | 00000147 |
 | Master Ball                           | 00000144 |
 | Mewtwo (alternate)                    | 00000146 |

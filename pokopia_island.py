@@ -1,6 +1,8 @@
 """Editable islands (G00/STGDAT##.BIN): terrain blocks, placed objects, habitats and the separate areas in each file.
 
-Island file layout (decompressed; addresses below are for 2.0.x, see pokopia_extras.STAGE_FORMATS for 3.0.0):
+Island file layout (decompressed, own findings from real saves, 2026-11-18). The offsets are those of 2.0.x; 3.0.0 moves
+all but the voxel grid (pokopia_extras.STAGE_FORMATS, from the game's own field directories, see pokopia_save). A save can mix the
+two: the game rewrites only the island it saves.
 - 0x58571B  64 x 64 u16 chunk map (chunk index = cz * 64 + cx -> storage slot, 0xFFFF = no chunk). Chunk = 32 x 32 columns.
 - 0x58771F  i32 count of placed-object records in use (record 0 is an empty dummy).
 - 0x587723  placed-object pool, 0xC8000 x 16 bytes: u32 link, u32 location, u32 state, u32 extra.
@@ -8,14 +10,17 @@ Island file layout (decompressed; addresses below are for 2.0.x, see pokopia_ext
                        direction: the side the object faces, 0 = south (+z), 1 = east (+x), 2 = north, 3 = west
                        (sofas and chairs face their tables that way in real saves, 2026-11-30)
             state    = kind (4 bits) | handle << 4 (20 bits) | flags << 24
+                       kind bit 1 (2) = solid: the game copies it from the object's shape when it places one
+                       (main+0x211DE0 in 2.0.1); without it the player walks through the object. Bits 2-3: 4 or 8.
             extra    = paint (8 bits) | part 2 colour (5 bits) << 8 | part 3 colour (5 bits) << 13 | other flags above.
                        The same fields as a bag item's paint (bits 13-30 of a bag slot), shifted down: values seen in
                        real saves fit them (pattern 127 on a chest, part 2 colour 24 on roofs). Untested in game.
             link     = index of the previous record in the same chunk, 0xFFFFFFFF for the first one.
-            The game loads handle h < count from record points[h] when that index is below the count too
-            (confirmed in game 2026-11-18: records whose handle was not below the count did not appear).
-            Removed objects leave a hole in place: variation 0 and a handle at or above the count; the record
-            past the count keeps the freed handle. Records are never moved.
+            The game loads handles 1 to count - 1, each from record points[h] >> 12 (any index) into the chunk in the
+            low 12 bits, and crashes when that chunk does not exist (its loader: main+0x2021xx in 2.0.x, main+0x219320
+            in 3.0.0; found 2026-12-11 from a crash). So every handle below the count needs a real chunk. Handles at
+            or above the count are the free records. A removed object leaves a hole: variation 0, its handle and chunk
+            kept. Links do not matter: the game makes them again when it loads.
 - 0x1207723 handle table, 0xC8000 x u32: (record index << 12) | chunk index (chunk 0 for free handles).
 - 0x4C0640  habitats, 924 x 26 bytes: i16 min xyz, max xyz, home xyz, u32 habitat type, 4 bytes. Habitat uid = 101 + row.
 - 0x23FFEDC voxel grid, one 32 x 128 x 32 block of 3-byte cells per slot, index (y * 1024 + z * 32 + x).
@@ -270,6 +275,12 @@ def local_to_world(x, z, d, u, v):
     return x + v, z + u
 
 
+def solid(var):
+    """True if objects of this variation have collision (data/map_parts.bin, from the shape table)."""
+    info = px.map_part(var)
+    return bool(info and len(info) > 6 and info[6])
+
+
 def box_of(x, z, d, w, dp):
     """World footprint (x0, z0, x1, z1), inclusive, of a w x dp object anchored at (x, z) facing d."""
     if d == 0:
@@ -351,6 +362,7 @@ class Island:
         with open(path, 'rb') as f:
             self.original = f.read()
         self.layout, raw = px.decode_stage(self.original)
+        self.L = self.layout
         self.d = bytearray(raw)
         del raw
         self._undo, self._redo, self._op = [], [], []
@@ -367,7 +379,7 @@ class Island:
 
     # ------------------------------------------------------------------ structure
     def _read_chunks(self):
-        self.cmap = list(struct.unpack_from('<4096H', self.d, self.layout.chunk_map))
+        self.cmap = list(struct.unpack_from('<4096H', self.d, self.L.chunk_map))
         alloc = [(i, s) for i, s in enumerate(self.cmap) if s != 0xFFFF]
         if not alloc:
             raise ps.FormatError('Island has no terrain')
@@ -403,9 +415,12 @@ class Island:
     def cls(self, bid):
         return self.cls_table[bid & ID_MASK]
 
+    def knows(self, kind, entry):
+        return self.layout is not px.STAGE_FORMATS[px.STAGE_VERSION] or entry not in ps.NEW_IN_300.get(kind, ())
+
     # ------------------------------------------------------------------ objects
     def count(self):
-        return struct.unpack_from('<i', self.d, self.layout.part_count)[0]
+        return struct.unpack_from('<i', self.d, self.L.part_count)[0]
 
     def _read_objects(self):
         d = self.d
@@ -414,18 +429,17 @@ class Island:
             n = 0
         objs = []
         unpack = struct.unpack_from
-        pool, points = self.layout.part_pool, self.layout.points
-        for i in range(1, n):
-            link, loc, st, ex = unpack('<IIII', d, pool + i * 16)
-            h = (st >> 4) & 0xFFFFF
-            if h >= n:
-                continue        # the game skips these (holes, leftovers)
-            pt = unpack('<I', d, points + h * 4)[0]
-            if pt >> 12 != i:
+        for h in range(1, n):
+            pt = unpack('<I', d, self.L.points + h * 4)[0]
+            i = pt >> 12
+            if not 0 < i < PART_CAP:
                 continue
+            link, loc, st, ex = unpack('<IIII', d, self.L.part_pool + i * 16)
+            if (st >> 4) & 0xFFFFF != h:
+                continue        # a leftover
             var = loc & 0xFFF
             if not var:
-                continue
+                continue        # a hole
             o = PlacedObject()
             ch = pt & 0xFFF
             o.index, o.handle, o.link, o.var, o.flag12 = i, h, link, var, (loc >> 12) & 1
@@ -705,7 +719,7 @@ class Island:
     def _read_habitats(self):
         d, out = self.d, []
         for row in range(HABITAT_CAP):
-            o = self.layout.habitats + row * HABITAT_SIZE
+            o = self.L.habitats + row * HABITAT_SIZE
             v = struct.unpack_from('<9h', d, o)
             t = struct.unpack_from('<I', d, o + 18)[0]
             if not t:
@@ -776,15 +790,15 @@ class Island:
         self.d[ofs:ofs + len(data)] = data
         if ofs >= GRID:
             self._mark_cell_ofs(ofs)
-        elif self.layout.part_count <= ofs < self.layout.points + PART_CAP * 4:
+        elif self.L.part_count <= ofs < self.L.points + PART_CAP * 4:
             self._objs_dirty = True
 
     def _mark_range(self, ofs, n):
         """Something changed at [ofs, ofs + n): which columns, objects, habitats need reading again. A whole
         layer or more (a loaded layout) marks every column of the chunks it touches."""
-        if ofs < self.layout.habitats + HABITAT_CAP * HABITAT_SIZE and ofs + n > self.layout.habitats:
+        if ofs < self.L.habitats + HABITAT_CAP * HABITAT_SIZE and ofs + n > self.L.habitats:
             self._hab_dirty = True
-        if ofs < self.layout.points + PART_CAP * 4 and ofs + n > self.layout.part_count:
+        if ofs < self.L.points + PART_CAP * 4 and ofs + n > self.L.part_count:
             self._objs_dirty = True
         if ofs + n <= GRID:
             return
@@ -811,6 +825,8 @@ class Island:
         o = self.cell_ofs(wx, y, wz)
         if o is None:
             raise EditError('That spot is outside the island.')
+        if not self.knows('item', block_item(value & ID_MASK)):
+            raise EditError('That block requires a Pokopia 3.0.0 island.')
         self._put(o, bytes((value & 255, value >> 8 & 255, value >> 16 & 255)))
 
     @property
@@ -828,6 +844,7 @@ class Island:
     def commit(self, label):
         if not self._op:
             return False
+        self._fix_solid()
         self._undo.append((label, self._op))
         self._op = []
         self._redo.clear()
@@ -896,8 +913,9 @@ class Island:
         Returns how many bytes changed."""
         layout, raw = px.decode_stage(blob)
         if layout != self.layout:
-            raise EditError('That island layout is from a different save format.')
-        a, b = layout.chunk_map, layout.chunk_map + 4096 * 2
+            raise EditError('That island layout is from a different save format. Load and save the older one '
+                            'once in the newer game first.')
+        a, b = self.L.chunk_map, self.L.chunk_map + 4096 * 2
         if raw[a:b] != self.d[a:b]:
             raise EditError('That layout is from a different island: its shape does not match this one.')
         d, mv, n = self.d, memoryview(raw), 0
@@ -928,6 +946,9 @@ class Island:
         return bytes(out)
 
     def validate(self, blob):
+        if self._lost():
+            raise ps.FormatError(f'{self.name} has objects in a part of the island that does not exist, which crashes '
+                                 'the game. Nothing written')
         layout, raw = px.decode_stage(blob)
         if layout != self.layout or raw != self.d:
             raise ps.FormatError(f'Re-encoded {self.name} failed validation, nothing written')
@@ -1233,34 +1254,33 @@ class Island:
 
     # ------------------------------------------------------------------ object edits
     def _rec(self, i):
-        return struct.unpack_from('<IIII', self.d, self.layout.part_pool + i * 16)
+        return struct.unpack_from('<IIII', self.d, self.L.part_pool + i * 16)
 
     def _set_rec(self, i, rec):
-        self._put(self.layout.part_pool + i * 16, struct.pack('<IIII', *rec))
+        self._put(self.L.part_pool + i * 16, struct.pack('<IIII', *rec))
 
     def _point(self, h):
-        return struct.unpack_from('<I', self.d, self.layout.points + h * 4)[0]
+        return struct.unpack_from('<I', self.d, self.L.points + h * 4)[0]
 
     def _set_point(self, h, v):
-        self._put(self.layout.points + h * 4, struct.pack('<I', v))
+        self._put(self.L.points + h * 4, struct.pack('<I', v))
 
     def _relink(self, chunks):
-        """Rewrite the per-chunk links (previous record in the same chunk) for the given chunks."""
+        """Rewrite the per-chunk links (previous record in the same chunk, in handle order) for the given chunks."""
         chunks = set(chunks)
         if not chunks:
             return
-        n, last = self.count(), {}
-        for i in range(1, n):
-            link, loc, st, ex = self._rec(i)
-            h = (st >> 4) & 0xFFFFF
-            if not loc & 0xFFF or h >= n or self._point(h) >> 12 != i:
+        last = {}
+        for h in range(1, self.count()):
+            pt = self._point(h)
+            i, ch = pt >> 12, pt & 0xFFF
+            if ch not in chunks:
                 continue
-            ch = self._point(h) & 0xFFF
-            if ch in chunks:
-                want = last.get(ch, FREE_LINK)
-                if link != want:
-                    self._set_rec(i, (want, loc, st, ex))
-                last[ch] = i
+            link, loc, st, ex = self._rec(i)
+            want = last.get(ch, FREE_LINK)
+            if link != want:
+                self._set_rec(i, (want, loc, st, ex))
+            last[ch] = i
 
     def template_for(self, var):
         return self.templates.get(var)
@@ -1292,6 +1312,8 @@ class Island:
     def blocked(self, var, x, y, z, d, ignore=(), solid_ok=False):
         """None if the object fits there, else a reason. Cells of objects in `ignore` (handles) count as free;
         with solid_ok, terrain in the way is not a reason (a paste that levels the ground first)."""
+        if not self.knows('variation', var):
+            return 'That object requires a Pokopia 3.0.0 island.'
         if not (0 <= y and y + part_size(var)[2] <= 128):
             return 'Too high or too low.'
         mine = set()
@@ -1357,51 +1379,37 @@ class Island:
             self.set_cell(wx, wy, wz, self._fill_for(wx, wy, wz))
         return tpl
 
-    def _parked(self, j):
-        """Handle parked in free record j (index at or past the count), initialising never-used records."""
-        link, loc, st, ex = self._rec(j)
-        h = (st >> 4) & 0xFFFFF
-        if h and self._point(h) >> 12 == j:
-            return h
-        if not st and not loc and j and self._point(j) in (0, j << 12) and j not in self.by_handle:
-            # the game never initialised this record: its handle is its index
-            self._set_rec(j, (FREE_LINK, 0, j << 4, 0))
-            self._set_point(j, j << 12)
-            return j
-        return None
+    def _heal(self):
+        """Holes whose chunk does not exist crash the game; versions up to 1.10.3 could write them when adding to an
+        island with holes. Give them a real chunk."""
+        for h in self._lost():
+            if self._rec(self._point(h) >> 12)[1] & 0xFFF:
+                raise EditError('The object list of this island is not in a shape the editor understands.')
+            self._set_point(h, (self._point(h) & ~0xFFF) | self.alloc[0][0])
 
-    def _swap_handles(self, i, j):
-        """Exchange the handles of records i and j (keeping each handle's chunk bits)."""
-        ri, rj = self._rec(i), self._rec(j)
-        hi, hj = (ri[2] >> 4) & 0xFFFFF, (rj[2] >> 4) & 0xFFFFF
-        ci, cj = self._point(hi) & 0xFFF, self._point(hj) & 0xFFF
-        self._set_rec(i, (ri[0], ri[1], (ri[2] & ~0xFFFFF0) | hj << 4, ri[3]))
-        self._set_rec(j, (rj[0], rj[1], (rj[2] & ~0xFFFFF0) | hi << 4, rj[3]))
-        self._set_point(hj, (i << 12) | cj)
-        self._set_point(hi, (j << 12) | ci)
-
-    def _find_parked(self, n, want_low, start=None):
-        """Index of a free record (at or past the count n) whose handle is below n (want_low) or not."""
-        for j in range(start if start is not None else n, min(PART_CAP, n + 200000)):
-            h = self._parked(j)
-            if h is not None and (h < n) == want_low:
-                return j
-        return None
-
-    def _normalize(self):
-        """Holes below the count must hold handles at or above it, live records handles below it."""
-        n = self.count()
-        for i in range(1, n):
-            link, loc, st, ex = self._rec(i)
-            h = (st >> 4) & 0xFFFFF
-            if self._point(h) >> 12 != i:
+    def _fix_solid(self):
+        """Versions up to 1.10.3 placed objects of a type the island did not have yet as not solid (kind 4), so
+        the player walked through them. Make the editor's own objects solid where the game would: cells marked as
+        placed by the player, no player-placed flag, kind without the solid bit. Never takes solidity away."""
+        if self._objs_dirty:
+            self._read_objects()
+        fixed = False
+        for o in self.objects:
+            if o.kind & 2 or o.flags & 2 or not solid(o.var):
                 continue
-            hole = not loc & 0xFFF
-            if hole and h < n:
-                j = self._find_parked(n, want_low=False)
-                if j is None:
-                    raise EditError('No spare object handles left on this island.')
-                self._swap_handles(i, j)
+            c = self.get_cell(o.x, o.y, o.z)
+            if c is None or not c & PLAYER:
+                continue
+            link, loc, st, ex = self._rec(o.index)
+            self._set_rec(o.index, (link, loc, st | 2, ex))
+            fixed = True
+        if fixed:
+            self._read_objects()
+
+    def _lost(self):
+        """Handles the game loads that point at a chunk the island does not have."""
+        pts = struct.unpack_from(f'<{max(0, self.count())}I', self.d, self.L.points)
+        return [h for h in range(1, len(pts)) if self.cmap[pts[h] & 0xFFF] == 0xFFFF]
 
     def add_object(self, var, x, y, z, d, like=None, exact=False, state=None, tpl=None):
         """Place a new object at the end of the pool. Kind and extra state come from `state` (kind, flags, extra),
@@ -1422,59 +1430,37 @@ class Island:
             if like is None:
                 like = next((o for o in self.objects if o.var == var), None)
             kind, flags, extra = (like.kind, like.flags if exact else like.flags & 0x0F, like.extra) if like else (4, 0, 0)
+        kind = kind & ~2 | (2 if solid(var) else 0)
         if tpl is not None:
             self._learn_template(var, tpl)
-        # the new record sits at index n and needs a handle the game will load: at most n (count becomes n + 1)
-        h = self._parked(n)
-        if h is None or h > n:
-            j = self._find_parked(n + 1, want_low=True, start=n + 1)
-            if j is not None and self._parked(j) <= n:
-                if h is None:
-                    raise EditError('The object list of this island is not in a shape the editor understands.')
-                self._swap_handles(n, j)
-            else:
-                # handle n may sit on a hole; take it from there
-                k = next((i for i in range(1, n) if (self._rec(i)[2] >> 4) & 0xFFFFF == n
-                          and not self._rec(i)[1] & 0xFFF), None)
-                if k is None or h is None:
-                    raise EditError('No free object handle on this island.')
-                self._swap_handles(n, k)
-            h = (self._rec(n)[2] >> 4) & 0xFFFFF
+        self._heal()
+        # the new object takes the first free handle, n, and the record that handle holds
+        h, i = n, self._point(n) >> 12 or n
+        st = self._rec(i)[2] if i < PART_CAP else 0
+        if i >= PART_CAP or st and (st >> 4) & 0xFFFFF != h or \
+                i in {p >> 12 for p in struct.unpack_from(f'<{n}I', self.d, self.L.points)}:
+            raise EditError('The object list of this island is not in a shape the editor understands.')
         ch = (z >> 5) * 64 + (x >> 5)
         loc = var | (x & 31) << 13 | y << 18 | (z & 31) << 25 | (d & 3) << 30
-        self._set_rec(n, (FREE_LINK, loc, kind | h << 4 | flags << 24, extra))
-        self._set_point(h, (n << 12) | ch)
-        self._put(self.layout.part_count, struct.pack('<i', n + 1))
-        self._normalize()
+        self._set_rec(i, (FREE_LINK, loc, kind | h << 4 | flags << 24, extra))
+        self._set_point(h, (i << 12) | ch)
+        self._put(self.L.part_count, struct.pack('<i', n + 1))
         self._write_cells(var, x, y, z, d, tpl if tpl is not None else self.templates.get(var))
         self._relink([ch])
         self._read_objects()
         return h
 
     def remove_object(self, handle):
-        """Remove an object the way the game does: its record becomes a hole in place, nothing else moves."""
+        """Remove an object: its record becomes a hole in place, nothing else moves."""
         o = self.by_handle.get(handle)
         if not o:
             raise EditError('That object is already gone.')
         self._clear_cells(o)
-        n = self.count()
-        i = o.index
-        if i == n - 1:
-            # the last record: just shrink the count; the record keeps the freed handle past the end
-            self._set_rec(i, (FREE_LINK, 0, handle << 4, 0))
-            self._set_point(handle, (i << 12) | o.chunk)
-            self._put(self.layout.part_count, struct.pack('<i', n - 1))
-            self._normalize()
-        else:
-            j = self._find_parked(n, want_low=False)
-            if j is None:
-                raise EditError('No spare object handles left on this island.')
-            self._set_rec(i, (FREE_LINK, 0, handle << 4, 0))
-            self._swap_handles(i, j)          # the hole gets the spare handle, record j keeps the freed one
-            hs = (self._rec(i)[2] >> 4) & 0xFFFFF
-            self._set_point(hs, (i << 12) | o.chunk)
-            self._set_rec(j, (FREE_LINK, 0, handle << 4, 0))
-            self._set_point(handle, (j << 12) | o.chunk)
+        self._heal()
+        # handle and chunk stay: the game still loads this entry, as nothing
+        self._set_rec(o.index, (FREE_LINK, 0, handle << 4, 0))
+        if handle == self.count() - 1:
+            self._put(self.L.part_count, struct.pack('<i', handle))
         self._relink([o.chunk])
         self._read_objects()
 

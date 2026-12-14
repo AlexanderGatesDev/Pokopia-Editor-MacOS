@@ -25,8 +25,8 @@ OUT = os.path.join(ROOT, 'data', 'icons', 'wardrobe')
 
 TYPE_TEXTURE = 0xafbec60c
 TYPE_ATLAS = 0xf20de437
-# (atlas table id, texture id): the base-game character-creator atlas, and the one added by an update
-ATLASES = ((0x042ec9ac, 0x58e68df7), (0xff01327b, 0x8a33b646))
+# (atlas table id, texture id): the base-game character-creator atlas, and the ones added by updates (3.0.0 is the last)
+ATLASES = ((0x042ec9ac, 0x58e68df7), (0xff01327b, 0x8a33b646), (0x8731725a, 0x7b04bda5))
 
 # Sprite numbers. The outfit sprites follow the game's outfit name list except for three swapped pairs
 # (Cool/Fresh, Chic/Sporty, Sightseer/Professor); the hairstyle sprites are in their own order.
@@ -36,11 +36,12 @@ OUTFIT_SPRITE = {
     'Ninja': 7, 'Psychic Master': 8, 'Black Belt': 9, 'Sailor': 10, 'Super Nerd': 11, 'Roughneck': 12,
     'Bird Keeper': 13, 'Red': 14, 'Cool': 15, 'Fresh': 16, 'Rascal': 17, 'Cozy': 18, 'Chic': 19, 'Sporty': 20,
     'Sightseer': 21, 'Professor': 22, 'Mermaid': 23, 'Preschooler': 24, 'Rad': 25, 'Cheerful': 26,
-    'Triathlete': 27}
+    'Triathlete': 27, 'Calm': 28, 'Serene': 29, 'Graceful': 30, 'Beatdown': 31, 'Interviewer': 32}
 HAIR_SPRITE = {
     'Buns': 1, 'Two-block cut': 2, 'Braided pigtails': 3, 'Locs': 4, 'Curly': 5, 'Shaved': 6, 'Parted': 7,
     'Fluffy': 8, 'Mermaid': 9, 'Winged pigtails': 10, 'Sideswept': 11, 'Simple': 12, 'Long bangs': 13,
-    'Short': 14, 'Pigtails': 15, 'Long': 16, 'Crested': 17, 'Ponytail': 18, 'Messy short': 19, 'Side tails': 20}
+    'Short': 14, 'Pigtails': 15, 'Long': 16, 'Crested': 17, 'Ponytail': 18, 'Messy short': 19, 'Side tails': 20,
+    'Blunt-bang bob': 21, 'Sideswept ponytail': 22, 'Half-up pigtails': 23, 'Undercut pigtails': 24}
 
 
 def slug(name):
